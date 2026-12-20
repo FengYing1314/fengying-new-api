@@ -37,6 +37,7 @@ const (
 
 const (
 	PaymentProviderEpay         = "epay"
+	PaymentProviderBEPusdt      = "bepusdt"
 	PaymentProviderStripe       = "stripe"
 	PaymentProviderCreem        = "creem"
 	PaymentProviderWaffo        = "waffo"
@@ -184,11 +185,23 @@ func epayAmountMatches(stored float64, paid string) bool {
 	return err == nil && amount.IsPositive() && amount.StringFixed(2) == strconv.FormatFloat(stored, 'f', 2, 64)
 }
 
-// RechargeEpay 原子完成易支付订单：订单行锁、状态校验、成功更新与用户额度增加
+func (topUp *TopUp) MatchesPaidMoney(paid string) bool {
+	return epayAmountMatches(topUp.Money, paid)
+}
+
+func RechargeEpay(tradeNo, actualPaymentMethod, paidMoney, callerIp string) (bool, error) {
+	return rechargeOnline(PaymentProviderEpay, tradeNo, actualPaymentMethod, paidMoney, callerIp)
+}
+
+func RechargeBEPusdt(tradeNo, tradeType, paidMoney, callerIp string) (bool, error) {
+	return rechargeOnline(PaymentProviderBEPusdt, tradeNo, tradeType, paidMoney, callerIp)
+}
+
+// rechargeOnline 原子完成充值：订单行锁、状态校验、成功更新与用户额度增加
 // 在同一个事务内完成，因此同一订单的并发/重复回调（包括多实例部署下）最多充值一次。
 // alreadyDone=true 表示订单此前已完成，本次为幂等重复回调。
 // 进程内的 LockOrder 只是优化，正确性由本函数的数据库行锁保证。
-func RechargeEpay(tradeNo, actualPaymentMethod, paidMoney, callerIp string) (alreadyDone bool, err error) {
+func rechargeOnline(provider, tradeNo, actualPaymentMethod, paidMoney, callerIp string) (alreadyDone bool, err error) {
 	if tradeNo == "" {
 		return false, errors.New("payment order number not provided")
 	}
@@ -204,10 +217,14 @@ func RechargeEpay(tradeNo, actualPaymentMethod, paidMoney, callerIp string) (alr
 		if err := lockForUpdate(tx).Where(refCol+" = ?", tradeNo).First(topUp).Error; err != nil {
 			return ErrTopUpNotFound
 		}
-		if topUp.PaymentProvider != PaymentProviderEpay {
+		if topUp.PaymentProvider != provider {
 			return ErrPaymentMethodMismatch
 		}
-		if !epayAmountMatches(topUp.Money, paidMoney) {
+		// 易支付可在收银台改付款方式，BEpusdt 下单时已经锁链。
+		if provider == PaymentProviderBEPusdt && (topUp.TradeNo != tradeNo || topUp.PaymentMethod != actualPaymentMethod) {
+			return ErrPaymentMethodMismatch
+		}
+		if !topUp.MatchesPaidMoney(paidMoney) {
 			return ErrPaymentAmountMismatch
 		}
 		if topUp.Status == common.TopUpStatusSuccess {
@@ -240,10 +257,14 @@ func RechargeEpay(tradeNo, actualPaymentMethod, paidMoney, callerIp string) (alr
 	if alreadyDone {
 		return true, nil
 	}
-	syncCreditUserQuotaCache(topUp.UserId, quotaToAdd, common.LogText("epay topup"))
-
-	common.SysLog(common.LogText("Epay top-up succeeded"))
-	RecordTopupLog(topUp.UserId, common.NewMessage("Online top-up succeeded, amount added: {{quota}}, payment amount: {{amount}}", map[string]any{"quota": logger.FormatQuota(quotaToAdd), "amount": fmt.Sprintf("%f", topUp.Money)}), callerIp, topUp.PaymentMethod, PaymentProviderEpay)
+	if provider == PaymentProviderBEPusdt {
+		syncCreditUserQuotaCache(topUp.UserId, quotaToAdd, common.LogText("BEpusdt topup"))
+		common.SysLog(common.LogText("BEpusdt top-up succeeded"))
+	} else {
+		syncCreditUserQuotaCache(topUp.UserId, quotaToAdd, common.LogText("epay topup"))
+		common.SysLog(common.LogText("Epay top-up succeeded"))
+	}
+	RecordTopupLog(topUp.UserId, common.NewMessage("Online top-up succeeded, amount added: {{quota}}, payment amount: {{amount}}", map[string]any{"quota": logger.FormatQuota(quotaToAdd), "amount": fmt.Sprintf("%f", topUp.Money)}), callerIp, topUp.PaymentMethod, provider)
 	return false, nil
 }
 
@@ -481,6 +502,11 @@ func ManualCompleteTopUp(tradeNo string, callerIp string) error {
 		// 行级锁，避免并发补单
 		if err := lockForUpdate(tx).Where(refCol+" = ?", tradeNo).First(topUp).Error; err != nil {
 			return common.NewMessage("Top-up order does not exist")
+		}
+
+		// 链上充值必须通过签名通知和网关查单，管理员也不能跳过复核。
+		if topUp.PaymentProvider == PaymentProviderBEPusdt {
+			return common.NewMessage("Unsupported payment method")
 		}
 
 		// 幂等处理：已成功直接返回

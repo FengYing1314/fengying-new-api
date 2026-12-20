@@ -38,11 +38,14 @@ import {
 import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
+import { BEPUSDT_MIN_CNY } from '../constants'
 import {
   formatCurrency,
   getDiscountLabel,
   getPaymentIcon,
   getMinTopupAmount,
+  getRechargeMethods,
+  isBepusdtPayment,
   calculatePresetPricing,
 } from '../lib'
 import type {
@@ -62,6 +65,7 @@ interface RechargeFormCardProps {
   topupAmount: number
   onTopupAmountChange: (amount: number) => void
   paymentAmount: number
+  belowUsdtMinimum?: boolean
   quoteError?: string
   calculating: boolean
   onPaymentMethodSelect: (method: PaymentMethod) => void
@@ -93,6 +97,7 @@ export function RechargeFormCard({
   topupAmount,
   onTopupAmountChange,
   paymentAmount,
+  belowUsdtMinimum,
   quoteError,
   calculating,
   onPaymentMethodSelect,
@@ -126,14 +131,15 @@ export function RechargeFormCard({
     }
   }
 
+  const methods = getRechargeMethods(topupInfo)
   const hasConfigurableTopup =
     topupInfo?.enable_online_topup ||
     topupInfo?.enable_stripe_topup ||
+    methods.some((method) => isBepusdtPayment(method.type)) ||
     enableWaffoTopup ||
     enableWaffoPancakeTopup
   const hasAnyTopup = hasConfigurableTopup || enableCreemTopup
-  const hasStandardPaymentMethods =
-    Array.isArray(topupInfo?.pay_methods) && topupInfo.pay_methods.length > 0
+  const hasStandardPaymentMethods = methods.length > 0
   const hasWaffoPaymentMethods =
     Array.isArray(waffoPayMethods) && waffoPayMethods.length > 0
   const minTopup = getMinTopupAmount(topupInfo)
@@ -333,19 +339,21 @@ export function RechargeFormCard({
                 </Label>
                 {hasStandardPaymentMethods ? (
                   <div className='grid grid-cols-2 gap-1.5 sm:gap-3 lg:grid-cols-3'>
-                    {topupInfo?.pay_methods?.map((method) => {
-                      const minTopup = Math.max(
-                        method.min_topup || 0,
-                        getMinTopupAmount(topupInfo)
-                      )
-                      const disabled = minTopup > topupAmount
+                    {methods.map((method) => {
+                      const isUsdt = isBepusdtPayment(method.type)
+                      const units = Math.max(method.min_topup || 0, minTopup)
+                      const belowCny = isUsdt && belowUsdtMinimum
+                      const disabled = units > topupAmount || belowCny
+                      const minimum = belowCny
+                        ? `¥${formatCurrency(BEPUSDT_MIN_CNY)}`
+                        : units
                       const disabledReason = disabled
                         ? t('Minimum topup amount: {{amount}}', {
-                            amount: minTopup,
+                            amount: minimum,
                           })
                         : undefined
                       const disabledLabel = disabled
-                        ? `${t('Minimum:')} ${minTopup}`
+                        ? `${t('Minimum:')} ${minimum}`
                         : undefined
 
                       const button = (
@@ -360,7 +368,7 @@ export function RechargeFormCard({
                               ? `${method.name}. ${disabledReason}`
                               : method.name
                           }
-                          className='min-h-14 min-w-0 justify-start gap-2 rounded-lg px-3 py-2 text-left'
+                          className='h-auto min-h-14 min-w-0 justify-start gap-2 rounded-lg px-3 py-2 text-left'
                         >
                           {paymentLoading === method.type ? (
                             <Loader2 className='h-4 w-4 animate-spin' />
@@ -373,7 +381,13 @@ export function RechargeFormCard({
                             )
                           )}
                           <span className='flex min-w-0 flex-col items-start gap-0.5'>
-                            <span className='max-w-full truncate'>
+                            <span
+                              className={
+                                isUsdt
+                                  ? 'whitespace-normal'
+                                  : 'max-w-full truncate'
+                              }
+                            >
                               {method.name}
                             </span>
                             {disabledLabel && (

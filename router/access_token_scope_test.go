@@ -65,6 +65,7 @@ var accessTokenExemptRoutes = []string{
 	"POST /api/waffo-pancake/webhook/:env",
 	"GET /api/user/epay/notify",
 	"POST /api/user/epay/notify",
+	"POST /api/user/bepusdt/notify",
 	"GET /api/subscription/epay/notify",
 	"POST /api/subscription/epay/notify",
 	"GET /api/subscription/epay/return",
@@ -236,5 +237,24 @@ func TestAccessTokenVerificationScopesAreAllListed(t *testing.T) {
 	for _, scope := range scopes {
 		_, listed := service.AccessTokenVerificationScope(scope)
 		assert.True(t, listed, "verification scope %s has no access token rule", scope)
+	}
+}
+
+func TestBEPusdtPaymentRequiresWalletWriteButNotifyIsPublic(t *testing.T) {
+	t.Setenv("BEPUSDT_API_TOKEN", "")
+	rule, ok := middleware.AccessTokenRouteRule("POST /api/user/bepusdt/pay")
+	require.True(t, ok)
+	assert.Equal(t, "wallet:write", rule.Scope())
+	engine := newAccessTokenScopeTestEngine(t)
+	for _, tc := range []struct {
+		path   string
+		status int
+	}{
+		{"/api/user/bepusdt/pay", http.StatusUnauthorized},
+		{"/api/user/bepusdt/notify", http.StatusServiceUnavailable},
+	} {
+		w := httptest.NewRecorder()
+		engine.ServeHTTP(w, httptest.NewRequest(http.MethodPost, tc.path, nil))
+		assert.Equal(t, tc.status, w.Code, tc.path)
 	}
 }

@@ -52,6 +52,7 @@ import {
   getDefaultPaymentType,
   getMinTopupAmount,
   dispatchSelectedPayment,
+  isBepusdtPayment,
 } from './lib'
 import type {
   UserWalletData,
@@ -101,6 +102,7 @@ export function Wallet(props: WalletProps) {
       : currency.usdExchangeRate || 1
   const {
     amount: paymentAmount,
+    belowUsdtMinimum,
     setAmount: setPaymentAmount,
     quoteError,
     calculating,
@@ -206,7 +208,10 @@ export function Wallet(props: WalletProps) {
   }
 
   const submitting = processing || waffoProcessing || pancakeProcessing
-  const canConfirm = !calculating && paymentAmount > 0
+  const canConfirm =
+    !calculating &&
+    paymentAmount > 0 &&
+    !(belowUsdtMinimum && isBepusdtPayment(pendingPayment?.method.type))
   let paymentLoading: string | null = null
   if (pendingPayment && calculating) {
     paymentLoading =
@@ -313,6 +318,7 @@ export function Wallet(props: WalletProps) {
                   topupAmount={topupAmount}
                   onTopupAmountChange={handleTopupAmountChange}
                   paymentAmount={paymentAmount}
+                  belowUsdtMinimum={belowUsdtMinimum}
                   quoteError={quoteError}
                   calculating={calculating}
                   onPaymentMethodSelect={handlePaymentMethodSelect}

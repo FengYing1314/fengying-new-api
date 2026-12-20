@@ -188,6 +188,7 @@ export function BillingHistoryDialog({
               <div className='space-y-3'>
                 {records.map((record) => {
                   const statusConfig = getStatusConfig(record.status)
+                  const isUsdt = record.payment_provider === 'bepusdt'
                   return (
                     <div
                       key={record.id}
@@ -257,16 +258,17 @@ export function BillingHistoryDialog({
                         </div>
                         <div className='space-y-1'>
                           <Label className='text-muted-foreground text-xs'>
-                            {t('Payment')}
+                            {isUsdt ? t('Order amount (CNY)') : t('Payment')}
                           </Label>
                           <div className='text-sm font-semibold text-red-600'>
+                            {isUsdt && '¥'}
                             {formatNumber(record.money)}
                           </div>
                         </div>
                       </div>
 
                       {/* Admin Actions */}
-                      {isAdmin && record.status === 'pending' && (
+                      {isAdmin && !isUsdt && record.status === 'pending' && (
                         <div className='mt-4 flex justify-end'>
                           <Button
                             size='sm'

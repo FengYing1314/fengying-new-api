@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { getServerMessage } from '@/lib/server-error-message'
 
 import {
+  BEPUSDT_METHOD_NAMES,
   PAYMENT_TYPES,
   DEFAULT_PRESET_MULTIPLIERS,
   DEFAULT_PAYMENT_TYPE,
@@ -93,6 +94,41 @@ export function isStripePayment(paymentType: string): boolean {
   return paymentType === PAYMENT_TYPES.STRIPE
 }
 
+export function isBepusdtPayment(paymentType?: string): boolean {
+  return !!paymentType && Object.hasOwn(BEPUSDT_METHOD_NAMES, paymentType)
+}
+
+// 订阅也读取 pay_methods，充值专用的网络只在这里合并。
+export function getRechargeMethods(info: TopupInfo | null): PaymentMethod[] {
+  const methods = info?.pay_methods ?? []
+  const enabled = info?.bepusdt_trade_types
+  const minimum = info?.bepusdt_min_topup ?? 0
+  if (
+    !info ||
+    info.payment_compliance_confirmed === false ||
+    !Array.isArray(enabled) ||
+    !Number.isFinite(minimum) ||
+    minimum <= 0
+  ) {
+    return methods
+  }
+
+  const usdt = Object.entries(BEPUSDT_METHOD_NAMES)
+    .filter(([type]) => enabled.includes(type))
+    .map(([type, name]) => ({ type, name, min_topup: minimum }))
+  if (!usdt.length) return methods
+
+  // 易支付关闭时，配置中仍可能保留其默认支付方式。
+  const active = info.enable_online_topup
+    ? methods
+    : methods.filter(
+        ({ type }) =>
+          (info.enable_stripe_topup && isStripePayment(type)) ||
+          (info.enable_waffo_pancake_topup && isWaffoPancakePayment(type))
+      )
+  return [...active, ...usdt]
+}
+
 /**
  * Check if payment method is Waffo
  */
@@ -153,7 +189,8 @@ export function getDefaultPaymentType(
 
   // 预询与支付按钮使用相同门槛，避免显示其他渠道的最低充值错误。
   const minimum = getMinTopupAmount(topupInfo)
-  const method = topupInfo.pay_methods?.find(
+  const methods = getRechargeMethods(topupInfo)
+  const method = methods.find(
     (item) => amount >= Math.max(item.min_topup || 0, minimum)
   )
   if (method) return method.type
@@ -165,7 +202,7 @@ export function getDefaultPaymentType(
     return PAYMENT_TYPES.WAFFO
   }
 
-  const first = topupInfo.pay_methods?.[0]
+  const first = methods[0]
   if (first) return first.type
   if (topupInfo.enable_stripe_topup) return PAYMENT_TYPES.STRIPE
   if (topupInfo.enable_waffo_topup) return PAYMENT_TYPES.WAFFO
@@ -181,7 +218,7 @@ export function getMinTopupAmount(topupInfo: TopupInfo | null): number {
     return DEFAULT_MIN_TOPUP
   }
 
-  const minimums = topupInfo.pay_methods.map(
+  const minimums = getRechargeMethods(topupInfo).map(
     (method) => method.min_topup ?? DEFAULT_MIN_TOPUP
   )
   if (topupInfo.enable_waffo_topup && topupInfo.waffo_pay_methods?.length) {

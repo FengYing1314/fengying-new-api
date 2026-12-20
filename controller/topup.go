@@ -122,6 +122,10 @@ func GetTopUpInfo(c *gin.Context) {
 		"discount":                operation_setting.GetPaymentSetting().AmountDiscount,
 		"topup_link":              common.TopUpLink,
 	}
+	if _, networks := bepusdtConfig(); len(networks) > 0 {
+		data["bepusdt_trade_types"] = networks
+		data["bepusdt_min_topup"] = max(5, operation_setting.MinTopUp)
+	}
 	common.ApiSuccess(c, data)
 }
 
@@ -219,7 +223,10 @@ func getPayMoney(amount int64, group string) float64 {
 }
 
 func getMinTopup() int64 {
-	minTopup := operation_setting.MinTopUp
+	return displayMinTopup(operation_setting.MinTopUp)
+}
+
+func displayMinTopup(minTopup int) int64 {
 	if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens {
 		dMinTopup := decimal.NewFromInt(int64(minTopup))
 		dQuotaPerUnit := decimal.NewFromFloat(common.QuotaPerUnit)
@@ -321,43 +328,73 @@ func rejectInvalidTopUpQuota(c *gin.Context, userId int, amount int64) bool {
 	return false
 }
 
-func RequestEpay(c *gin.Context) {
+// 两条充值通道使用同一套分组价、折扣、展示单位和额度上限。
+func prepareOnlineTopUp(c *gin.Context, provider string) (*model.TopUp, int64) {
 	if !requirePaymentCompliance(c) {
-		return
+		return nil, 0
 	}
 	var req EpayRequest
 	err := c.ShouldBindJSON(&req)
 	if err != nil {
 		paymentError(c, common.NewMessage("Invalid parameters"))
-		return
+		return nil, 0
 	}
-	if req.Amount < getMinTopup() {
-		paymentError(c, common.NewMessage("Top-up amount cannot be less than {{min}}", map[string]any{"min": getMinTopup()}))
-		return
+	minimum := getMinTopup()
+	if provider == model.PaymentProviderBEPusdt {
+		minimum = displayMinTopup(max(5, operation_setting.MinTopUp))
+	}
+	if req.Amount < minimum {
+		paymentError(c, common.NewMessage("Top-up amount cannot be less than {{min}}", map[string]any{"min": minimum}))
+		return nil, 0
 	}
 	id := c.GetInt("id")
 	if rejectInvalidTopUpQuota(c, id, req.Amount) {
-		return
+		return nil, 0
 	}
 
 	group, err := model.GetUserGroup(id, true)
 	if err != nil {
 		paymentError(c, common.NewMessage("Failed to get the user group"))
-		return
+		return nil, 0
 	}
 	payMoney := getPayMoney(req.Amount, group)
-	if payMoney < 0.01 {
+	if payMoney < 0.01 || (provider == model.PaymentProviderBEPusdt && payMoney < 5) {
 		paymentError(c, common.NewMessage("Payment amount is too low"))
-		return
+		return nil, 0
 	}
 
 	money := strconv.FormatFloat(payMoney, 'f', 2, 64)
-	if req.QuotedMoney != nil && *req.QuotedMoney != money {
+	if (req.QuotedMoney == nil && provider == model.PaymentProviderBEPusdt) ||
+		(req.QuotedMoney != nil && *req.QuotedMoney != money) {
 		paymentError(c, common.NewMessage("Payment request failed"))
-		return
+		return nil, 0
 	}
 
-	if !operation_setting.ContainsPayMethod(req.PaymentMethod) {
+	amount := req.Amount
+	if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens {
+		dAmount := decimal.NewFromInt(amount)
+		dQuotaPerUnit := decimal.NewFromFloat(common.QuotaPerUnit)
+		amount = dAmount.Div(dQuotaPerUnit).IntPart()
+	}
+	topUp := &model.TopUp{
+		UserId:          id,
+		Amount:          amount,
+		Money:           payMoney,
+		TradeNo:         common.GetUUID(),
+		PaymentMethod:   req.PaymentMethod,
+		PaymentProvider: provider,
+		CreateTime:      time.Now().Unix(),
+		Status:          common.TopUpStatusPending,
+	}
+	return topUp, req.Amount
+}
+
+func RequestEpay(c *gin.Context) {
+	topUp, requestedAmount := prepareOnlineTopUp(c, model.PaymentProviderEpay)
+	if topUp == nil {
+		return
+	}
+	if !operation_setting.ContainsPayMethod(topUp.PaymentMethod) {
 		paymentError(c, common.NewMessage("Payment method does not exist"))
 		return
 	}
@@ -372,17 +409,16 @@ func RequestEpay(c *gin.Context) {
 		paymentError(c, common.NewMessage("Callback URL configuration error"))
 		return
 	}
-	tradeNo := common.GetUUID()
 	client := GetEpayClient()
 	if client == nil {
 		paymentError(c, common.NewMessage("Payment information has not been configured by administrator"))
 		return
 	}
 	uri, params, err := client.Purchase(&epay.PurchaseArgs{
-		Type:           req.PaymentMethod,
-		ServiceTradeNo: tradeNo,
-		Name:           fmt.Sprintf("TUC%d", req.Amount),
-		Money:          money,
+		Type:           topUp.PaymentMethod,
+		ServiceTradeNo: topUp.TradeNo,
+		Name:           fmt.Sprintf("TUC%d", requestedAmount),
+		Money:          strconv.FormatFloat(topUp.Money, 'f', 2, 64),
 		Device:         epay.PC,
 		NotifyUrl:      notifyUrl,
 		ReturnUrl:      returnUrl,
@@ -390,22 +426,6 @@ func RequestEpay(c *gin.Context) {
 	if err != nil {
 		paymentError(c, common.NewMessage("Failed to start payment"))
 		return
-	}
-	amount := req.Amount
-	if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens {
-		dAmount := decimal.NewFromInt(int64(amount))
-		dQuotaPerUnit := decimal.NewFromFloat(common.QuotaPerUnit)
-		amount = dAmount.Div(dQuotaPerUnit).IntPart()
-	}
-	topUp := &model.TopUp{
-		UserId:          id,
-		Amount:          amount,
-		Money:           payMoney,
-		TradeNo:         tradeNo,
-		PaymentMethod:   req.PaymentMethod,
-		PaymentProvider: model.PaymentProviderEpay,
-		CreateTime:      time.Now().Unix(),
-		Status:          common.TopUpStatusPending,
 	}
 	err = topUp.Insert()
 	if err != nil {

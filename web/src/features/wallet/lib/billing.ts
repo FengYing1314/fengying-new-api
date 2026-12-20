@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import type { StatusBadgeProps } from '@/components/status-badge'
 import { formatTimestampToDate } from '@/lib/format'
 
+import { BEPUSDT_METHOD_NAMES } from '../constants'
 import type { TopupStatus } from '../types'
 
 // ============================================================================
@@ -59,6 +60,7 @@ export function getStatusConfig(status: TopupStatus): StatusConfig {
  * Payment method display names
  */
 export const PAYMENT_METHOD_NAMES: Record<string, string> = {
+  ...BEPUSDT_METHOD_NAMES,
   stripe: 'Stripe',
   alipay: 'Alipay',
   wxpay: 'WeChat Pay',

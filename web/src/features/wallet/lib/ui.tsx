@@ -17,13 +17,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import i18next from 'i18next'
-import { CreditCard, Landmark } from 'lucide-react'
+import { Coins, CreditCard, Landmark } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { IconAlipay, IconWeChat, IconStripe } from '@/assets/brand-icons'
 import { ReactIconByName } from '@/components/react-icon-by-name'
 
 import { PAYMENT_TYPES, PAYMENT_ICON_COLORS } from '../constants'
+import { isBepusdtPayment } from './payment'
 
 // ============================================================================
 // UI Helper Functions
@@ -95,6 +96,10 @@ export function getPaymentIcon(
 
   if (!paymentType) {
     return <CreditCard className={className} />
+  }
+
+  if (isBepusdtPayment(paymentType)) {
+    return <Coins aria-hidden='true' className={className} />
   }
 
   switch (paymentType) {

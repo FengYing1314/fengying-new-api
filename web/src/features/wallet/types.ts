@@ -126,6 +126,9 @@ export interface TopupInfo {
   enable_stripe_topup: boolean
   /** Available payment methods */
   pay_methods: PaymentMethod[]
+  /** 仅供钱包充值，不参与订阅购买。 */
+  bepusdt_trade_types?: string[]
+  bepusdt_min_topup?: number
   /** Minimum topup amount for online topup */
   min_topup: number
   /** Minimum topup amount for Stripe */
@@ -184,7 +187,7 @@ export interface PaymentRequest {
   amount: number
   /** Payment method identifier */
   payment_method: string
-  /** Confirmed Epay quote in payment currency, used to reject stale quotes. */
+  /** Confirmed quote in payment currency, used to reject stale quotes. */
   quoted_money?: string
 }
 
@@ -265,6 +268,7 @@ export interface TopupRecord {
   money: number
   /** Trade/order number */
   trade_no: string
+  payment_provider?: string
   /** Payment method type */
   payment_method: string
   /** Creation timestamp */

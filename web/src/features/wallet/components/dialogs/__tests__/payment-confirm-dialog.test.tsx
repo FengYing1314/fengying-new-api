@@ -18,11 +18,14 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createInstance } from 'i18next'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { Wallet } from '@/features/wallet'
+import type { TopupInfo } from '@/features/wallet/types'
+import * as admin from '@/hooks/use-admin'
 import en from '@/i18n/locales/en.json'
 import zh from '@/i18n/locales/zh.json'
 import { api } from '@/lib/api'
@@ -32,6 +35,7 @@ import {
   useSystemConfigStore,
 } from '@/stores/system-config-store'
 
+import { BillingHistoryDialog } from '../billing-history-dialog'
 import { PaymentConfirmDialog } from '../payment-confirm-dialog'
 
 const i18n = createInstance()
@@ -128,7 +132,11 @@ it('shows the discount rate instead of reversing a rounded price', () => {
   expect(screen.queryByText('¥0.3253')).toBeNull()
 })
 
-async function renderWallet(initialAmount = 5, pancake = false) {
+async function renderWallet(
+  initialAmount = 5,
+  options: { pancake?: boolean; info?: Partial<TopupInfo>; plan?: boolean } = {}
+) {
+  const pancake = options.pancake ?? false
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } })
   client.setQueryData(STATUS_QUERY_KEY, { price: 1 })
   const info = {
@@ -151,11 +159,16 @@ async function renderWallet(initialAmount = 5, pancake = false) {
       min_topup: '1000000',
     })
   }
+  const responses: Record<string, unknown> = {
+    '/api/user/topup/info': { ...info, ...options.info },
+  }
+  if (options.plan) {
+    responses['/api/subscription/plans'] = [
+      { plan: { id: 1, title: 'Test', price_amount: 10 } },
+    ]
+  }
   vi.spyOn(api, 'get').mockImplementation(async (url) => ({
-    data: {
-      success: true,
-      data: url === '/api/user/topup/info' ? info : undefined,
-    },
+    data: { success: true, data: responses[url] },
   }))
   const post = vi.spyOn(api, 'post').mockResolvedValue({
     data: { message: 'success', data: '5.00' },
@@ -196,7 +209,7 @@ it('quotes the token minimum and respects the separate Stripe threshold', async 
 
 it('keeps a lower Pancake preset usable independently of Alipay', async () => {
   setTokenCurrency()
-  const post = await renderWallet(1_000_000, true)
+  const post = await renderWallet(1_000_000, { pancake: true })
   expect(post).toHaveBeenCalledWith(
     '/api/user/waffo-pancake/amount',
     { amount: 1_000_000 },
@@ -233,7 +246,7 @@ it('discards a pending quote when the system changes the request unit', async ()
   )
 })
 
-function deferResponse(data: { message: string; data?: string }) {
+function deferResponse(data: { message: string; data?: unknown }) {
   let finish!: () => void
   vi.mocked(api.post).mockImplementationOnce(
     () =>
@@ -301,4 +314,169 @@ it('ignores a late method quote after editing the amount', async () => {
   await act(async () => finish())
   expect(screen.queryByRole('alertdialog')).toBeNull()
   expect(screen.getByText('10.25')).toBeVisible()
+})
+
+const usdt = {
+  bepusdt_trade_types: ['usdt.trc20'],
+  bepusdt_min_topup: 5,
+}
+
+it.each([
+  {},
+  { ...usdt, bepusdt_trade_types: [] },
+  { ...usdt, bepusdt_trade_types: ['usdt.unknown'] },
+  { ...usdt, payment_compliance_confirmed: false },
+])('does not offer a USDT network without authorization (%j)', async (info) => {
+  await renderWallet(5, { info })
+  expect(screen.queryByRole('button', { name: /USDT/ })).toBeNull()
+})
+
+it('quotes and confirms one selected USDT network when Epay is disabled', async () => {
+  const user = userEvent.setup()
+  const open = vi.spyOn(window, 'open').mockReturnValue(null)
+  const post = await renderWallet(5, {
+    info: {
+      ...usdt,
+      enable_online_topup: false,
+      enable_stripe_topup: false,
+      bepusdt_trade_types: [
+        'usdt.erc20',
+        'usdt.solana',
+        'usdt.solana',
+        'unknown',
+      ],
+    },
+  })
+  expect(screen.queryByRole('button', { name: /Alipay/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Stripe/ })).toBeNull()
+  expect(screen.getAllByRole('button', { name: /USDT/ })).toHaveLength(2)
+  post.mockResolvedValueOnce({ data: { message: 'success', data: '6.50' } })
+  screen.getByRole('button', { name: /USDT.*Solana/ }).focus()
+  await user.keyboard('{Enter}')
+  const confirm = await screen.findByRole('button', { name: '确认付款' })
+  expect(post).toHaveBeenLastCalledWith(
+    '/api/user/amount',
+    { amount: 5 },
+    expect.anything()
+  )
+  expect(screen.getByText('订单金额（人民币）')).toBeVisible()
+  expect(screen.getByText('¥6.5')).toBeVisible()
+  expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
+    /收银台.*网络.*USDT/
+  )
+  const pay_link = 'https://pay.fy-meow.com/pay/checkout/Ax12By34Cz56De78Fg'
+  const finish = deferResponse({ message: 'success', data: { pay_link } })
+  post.mockClear()
+  fireEvent.click(confirm)
+  fireEvent.click(confirm)
+  expect(confirm).toBeDisabled()
+  expect(post).toHaveBeenCalledTimes(1)
+  expect(post).toHaveBeenCalledWith(
+    '/api/user/bepusdt/pay',
+    { amount: 5, payment_method: 'usdt.solana', quoted_money: '6.50' },
+    expect.anything()
+  )
+  expect(open).not.toHaveBeenCalled()
+  await act(async () => finish())
+  expect(open).toHaveBeenCalledWith(pay_link, '_self')
+})
+
+it('keeps the USDT minimum in request units while respecting Alipay in token mode', async () => {
+  setTokenCurrency()
+  await renderWallet(2_500_000, { info: { ...usdt, bepusdt_min_topup: 10 } })
+  expect(screen.getByRole('button', { name: /TRC20.*5000000/ })).toBeDisabled()
+  expect(screen.getByRole('button', { name: /Alipay/ })).toBeEnabled()
+})
+
+it('blocks only USDT when the confirmed CNY quote falls below ¥5', async () => {
+  const post = await renderWallet(5, { info: usdt })
+  post.mockResolvedValueOnce({ data: { message: 'success', data: '4.99' } })
+  fireEvent.click(screen.getByRole('button', { name: /TRC20/ }))
+  expect(
+    await screen.findByRole('button', { name: /TRC20.*¥5/ })
+  ).toBeDisabled()
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(screen.getByRole('button', { name: /Alipay/ })).toBeEnabled()
+  post.mockResolvedValueOnce({ data: { message: 'success', data: '5.25' } })
+  fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '6' } })
+  await screen.findByText('5.25')
+  expect(screen.getByRole('button', { name: /TRC20/ })).toBeEnabled()
+})
+
+it('does not include top-up networks among subscription payment methods', async () => {
+  const user = userEvent.setup()
+  await renderWallet(5, { info: usdt, plan: true })
+  expect(screen.getByRole('button', { name: /TRC20/ })).toBeEnabled()
+  await user.click(screen.getByRole('button', { name: '立即订阅' }))
+  await user.click(await screen.findByDisplayValue('Alipay'))
+  expect(await screen.findByRole('option', { name: 'Alipay' })).toBeVisible()
+  expect(screen.queryByRole('option', { name: /USDT/ })).toBeNull()
+})
+
+it.each([
+  {
+    message: 'success',
+    data: {
+      pay_link:
+        'https://pay.fy-meow.com.invalid/pay/checkout/Ax12By34Cz56De78Fg',
+    },
+  },
+  { message: 'error', message_key: 'Payment request failed' },
+])(
+  'rejects an invalid USDT order or redirect and allows a fresh quote (%j)',
+  async (data) => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const post = await renderWallet(5, {
+      info: { ...usdt, bepusdt_trade_types: ['usdt.bep20'] },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /BEP20/ }))
+    const confirm = await screen.findByRole('button', { name: '确认付款' })
+    post.mockResolvedValueOnce({ data })
+    fireEvent.click(confirm)
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(open).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /BEP20/ }))
+    await screen.findByRole('alertdialog')
+    expect(post).toHaveBeenLastCalledWith(
+      '/api/user/amount',
+      { amount: 5 },
+      expect.anything()
+    )
+  }
+)
+
+it('labels USDT orders in CNY and reserves manual completion for Alipay', async () => {
+  vi.spyOn(admin, 'useIsAdmin').mockReturnValue(true)
+  const items = ['bepusdt', 'epay'].map((provider, id) => ({
+    id: id + 1,
+    user_id: 3,
+    trade_no: `${provider}-order`,
+    payment_provider: provider,
+    payment_method: id === 0 ? 'usdt.solana' : 'alipay',
+    amount: 5,
+    money: 6.25,
+    status: 'pending',
+    create_time: 1700000000,
+  }))
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: { success: true, data: { items, total: 2 } },
+  })
+  const post = vi
+    .spyOn(api, 'post')
+    .mockResolvedValue({ data: { success: true } })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <BillingHistoryDialog open onOpenChange={vi.fn()} />
+    </I18nextProvider>
+  )
+  expect(await screen.findByText('USDT (Solana)')).toBeVisible()
+  expect(screen.getByText('订单金额（人民币）')).toBeVisible()
+  expect(screen.getByText('¥6.25')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '补单' }))
+  fireEvent.click(await screen.findByRole('button', { name: '确认' }))
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith('/api/user/topup/complete', {
+      trade_no: 'epay-order',
+    })
+  )
 })

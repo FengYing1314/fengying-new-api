@@ -38,6 +38,14 @@ export const PAYMENT_TYPES = {
   WAFFO_PANCAKE: 'waffo_pancake',
 } as const
 
+export const BEPUSDT_MIN_CNY = 5
+export const BEPUSDT_METHOD_NAMES = {
+  'usdt.trc20': 'USDT (TRC20)',
+  'usdt.erc20': 'USDT (ERC20)',
+  'usdt.bep20': 'USDT (BEP20)',
+  'usdt.solana': 'USDT (Solana)',
+} as const
+
 /**
  * Default payment type
  */

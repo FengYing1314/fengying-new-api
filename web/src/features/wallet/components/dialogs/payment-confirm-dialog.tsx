@@ -37,7 +37,12 @@ import {
 } from '@/lib/currency'
 
 import { DEFAULT_DISCOUNT_RATE, PAYMENT_TYPES } from '../../constants'
-import { formatCurrency, getDiscountLabel, getPaymentIcon } from '../../lib'
+import {
+  formatCurrency,
+  getDiscountLabel,
+  getPaymentIcon,
+  isBepusdtPayment,
+} from '../../lib'
 import type { PaymentMethod } from '../../types'
 
 interface PaymentConfirmDialogProps {
@@ -66,13 +71,16 @@ export function PaymentConfirmDialog({
   usdExchangeRate = 1,
 }: PaymentConfirmDialogProps) {
   const { t } = useTranslation()
-  const isAlipayPayment = paymentMethod?.type === PAYMENT_TYPES.ALIPAY
+  const isUsdt = isBepusdtPayment(paymentMethod?.type)
+  const isCnyQuote = isUsdt || paymentMethod?.type === PAYMENT_TYPES.ALIPAY
+  let paymentLabel = isCnyQuote ? t('Actual payment (CNY)') : t('You Pay')
+  if (isUsdt) paymentLabel = t('Order amount (CNY)')
   const hasValidPaymentAmount =
     Number.isFinite(paymentAmount) && paymentAmount > 0
   const hasDiscount =
     discountRate > 0 && discountRate < 1 && hasValidPaymentAmount
   const { meta } = getCurrencyDisplay()
-  // TOKENS 请求已是原始额度，易支付订单只按完整的美元单位入账。
+  // TOKENS 请求已是原始额度，人民币计价的订单只按完整的美元单位入账。
   const creditedUSD =
     meta.kind === 'tokens'
       ? Math.floor(topupAmount / meta.quotaPerUnit)
@@ -87,17 +95,19 @@ export function PaymentConfirmDialog({
             {t('Confirm Payment')}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {t('Review your payment details')}
+            {isUsdt
+              ? t('Use the network and exact USDT amount shown at checkout.')
+              : t('Review your payment details')}
           </AlertDialogDescription>
         </AlertDialogHeader>
 
         <div className='space-y-3 py-3 sm:space-y-4 sm:py-4'>
           <div className='flex items-center justify-between'>
             <span className='text-muted-foreground text-sm'>
-              {isAlipayPayment ? t('Site credit') : t('Topup Amount')}
+              {isCnyQuote ? t('Site credit') : t('Topup Amount')}
             </span>
             <span className='text-lg font-semibold'>
-              {isAlipayPayment
+              {isCnyQuote
                 ? formatCurrencyFromUSD(creditedUSD, amountOptions)
                 : formatLocalCurrencyAmount(
                     topupAmount * usdExchangeRate,
@@ -108,14 +118,14 @@ export function PaymentConfirmDialog({
 
           <div className='flex items-center justify-between'>
             <span className='text-muted-foreground text-sm'>
-              {isAlipayPayment ? t('Actual payment (CNY)') : t('You Pay')}
+              {paymentLabel}
             </span>
             {calculating ? (
               <Skeleton className='h-6 w-24' />
             ) : (
               <div className='flex items-baseline gap-2'>
                 <span className='text-2xl font-semibold'>
-                  {isAlipayPayment && '¥'}
+                  {isCnyQuote && '¥'}
                   {formatCurrency(paymentAmount)}
                 </span>
                 {hasDiscount && (

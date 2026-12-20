@@ -27,12 +27,15 @@ import {
   calculateStripeAmount,
   calculateWaffoAmount,
   calculateWaffoPancakeAmount,
+  requestBepusdtPayment,
   requestPayment,
   requestStripePayment,
   isApiSuccess,
 } from '../api'
+import { BEPUSDT_MIN_CNY } from '../constants'
 import {
   getPaymentErrorTranslation,
+  isBepusdtPayment,
   isStripePayment,
   isWaffoPayment,
   isWaffoPancakePayment,
@@ -64,7 +67,7 @@ export async function requestPaymentAmount(
   topupAmount: number,
   paymentType: string,
   calculators: PaymentAmountCalculators = defaultPaymentAmountCalculators
-): Promise<{ amount: number; error?: AmountResponse }> {
+): Promise<{ amount: number; error?: AmountResponse; regular?: boolean }> {
   let calculator = calculators.regular
   if (isStripePayment(paymentType)) {
     calculator = calculators.stripe
@@ -84,12 +87,13 @@ export async function requestPaymentAmount(
   }
   const amount = Number(response.data)
   return Number.isFinite(amount) && amount > 0
-    ? { amount }
+    ? { amount, regular: calculator === calculators.regular }
     : { amount: 0, error: {} }
 }
 
 export function usePayment() {
   const [amount, setAmount] = useState<number>(0)
+  const [cnyQuote, setCnyQuote] = useState(false)
   const [quoteError, setQuoteError] = useState<AmountResponse>()
   const [calculating, setCalculating] = useState(false)
   const [processing, setProcessing] = useState(false)
@@ -106,6 +110,7 @@ export function usePayment() {
         const quote = await requestPaymentAmount(topupAmount, paymentType)
         if (requestId !== calculationRequestRef.current) return 0
         setAmount(quote.amount)
+        setCnyQuote(quote.regular === true)
         setQuoteError(quote.error)
         return quote.amount
       } catch {
@@ -126,6 +131,40 @@ export function usePayment() {
     async (topupAmount: number, paymentType: string, quotedMoney?: string) => {
       try {
         setProcessing(true)
+
+        if (isBepusdtPayment(paymentType)) {
+          if (
+            !quotedMoney ||
+            !/^\d+\.\d{2}$/.test(quotedMoney) ||
+            Number(quotedMoney) < BEPUSDT_MIN_CNY ||
+            !Number.isSafeInteger(topupAmount) ||
+            topupAmount <= 0
+          ) {
+            toast.error(i18next.t('Payment request failed'))
+            return false
+          }
+          const order = await requestBepusdtPayment({
+            amount: topupAmount,
+            payment_method: paymentType,
+            quoted_money: quotedMoney,
+          })
+          if (order.message !== 'success' || order.success === false) {
+            handleServerError(order, i18next.t('Payment request failed'))
+            return false
+          }
+          const url = order.data?.pay_link
+          if (
+            typeof url !== 'string' ||
+            !/^https:\/\/pay\.fy-meow\.com\/pay\/checkout\/[a-zA-Z0-9]{18}$/.test(
+              url
+            )
+          ) {
+            toast.error(i18next.t('Invalid payment redirect URL'))
+            return false
+          }
+          window.open(url, '_self')
+          return true
+        }
 
         const isStripe = isStripePayment(paymentType)
         const amount = Math.floor(topupAmount)
@@ -176,6 +215,7 @@ export function usePayment() {
 
   return {
     amount,
+    belowUsdtMinimum: cnyQuote && amount > 0 && amount < BEPUSDT_MIN_CNY,
     quoteError: quoteError
       ? (getPaymentErrorTranslation(quoteError) ??
         i18next.t('Payment request failed'))

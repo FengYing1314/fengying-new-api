@@ -121,6 +121,15 @@ export async function requestPayment(
   }
 }
 
+export async function requestBepusdtPayment(
+  request: Required<PaymentRequest>
+): Promise<ApiResponse<{ pay_link: string }>> {
+  const res = await api.post('/api/user/bepusdt/pay', request, {
+    skipBusinessError: true,
+  } as Record<string, unknown>)
+  return res.data
+}
+
 /**
  * Request Stripe payment
  */

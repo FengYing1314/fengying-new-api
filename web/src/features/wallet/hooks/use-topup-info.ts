@@ -25,6 +25,7 @@ import {
   generatePresetAmounts,
   mergePresetAmounts,
   getMinTopupAmount,
+  isBepusdtPayment,
 } from '../lib'
 import type {
   TopupInfo,
@@ -83,7 +84,13 @@ function parsePaymentMethods(
         min_topup: minimum,
       }
     })
-    .filter((item) => item.name && item.type && item.type !== 'waffo')
+    .filter(
+      (item) =>
+        item.name &&
+        item.type &&
+        item.type !== 'waffo' &&
+        !isBepusdtPayment(item.type)
+    )
 }
 
 function parseWaffoPayMethods(data: unknown): WaffoPayMethod[] {
@@ -178,6 +185,7 @@ export function useTopupInfo(unitsPerUSD: number) {
     return {
       ...raw,
       min_topup: raw.min_topup * unitsPerUSD,
+      bepusdt_min_topup: (raw.bepusdt_min_topup ?? 0) * unitsPerUSD,
       stripe_min_topup: raw.stripe_min_topup * unitsPerUSD,
       pay_methods: parsePaymentMethods(raw, unitsPerUSD),
       amount_options: parseAmountOptions(raw.amount_options),
