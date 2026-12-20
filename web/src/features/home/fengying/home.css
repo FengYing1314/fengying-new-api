@@ -1,0 +1,1863 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+/* 所有样式均限定在枫莹首页。保留公共导航的账号、通知、语言及移动端菜单。 */
+.fy-home {
+  --nav-height: clamp(72px, 9.5svh, 106px);
+  --edge: clamp(24px, 4.1vw, 108px);
+  --gutter: min(6.5vw, 240px);
+  --night: #090a0f;
+  --fg: #fff8f1;
+  --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --display: var(--font-public-sans);
+  color-scheme: dark;
+}
+.fy-home > div {
+  background: var(--night);
+}
+.fy-home header {
+  position: fixed;
+  inset: 0 0 auto;
+}
+/* 移动菜单与页头平级。两者共用暗色背景、文字与关闭按钮的悬停底色。 */
+.fy-home header,
+.fy-home > div > header + div {
+  --background: var(--night);
+  --foreground: #fff;
+  --muted: #292b37;
+  --muted-foreground: #f4f0ee;
+  --border: #ffffff55;
+  --accent: #ffffff24;
+  --accent-foreground: white;
+  --primary: #fff8f1;
+  --primary-foreground: #151013;
+  color: #fff;
+}
+.fy-home header > div:first-child {
+  max-width: none;
+  padding: 0 var(--edge);
+  background: linear-gradient(#070811c2, #07081180 56%, transparent);
+  transition: background-color 0.3s;
+}
+.fy-home[data-scrolled] header > div:first-child {
+  background-color: var(--night);
+}
+.fy-home header nav {
+  height: var(--nav-height);
+  padding: 0;
+  border-bottom: 1px solid #ffffff24;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.fy-home header nav > div:first-child > a {
+  font-weight: 700;
+  flex: none;
+}
+.fy-home header nav a[title] {
+  font-size: 14px;
+  padding-inline: clamp(0.6rem, 1.05vw, 1.45rem);
+  text-shadow: 0 1px 8px #0008;
+}
+.fy-home header nav a[title]:hover {
+  color: white;
+  background: #ffffff17;
+}
+.fy-home header [title='枫莹 API'] {
+  font-size: clamp(19px, 1.45vw, 26px);
+  letter-spacing: 0.035em;
+  color: white;
+}
+.fy-home header nav > div:first-child svg {
+  width: 34px;
+  height: 34px;
+}
+.fy-home header nav a[href='/sign-in'] {
+  color: #fff;
+  background: #18121655;
+  border: 1px solid #ffffff60;
+  border-radius: 20px;
+  min-width: 78px;
+  height: 35px;
+  font-size: 14px;
+}
+.fy-home header nav a[href='/sign-in']:hover {
+  background: #ffffff30;
+}
+
+.fy-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  height: 100svh;
+  min-height: 620px;
+  background: var(--night);
+  color: var(--fg);
+  touch-action: pan-y pinch-zoom;
+  --shimmer: color-mix(in srgb, var(--accent) 36%, white);
+}
+.fy-film,
+.fy-scene,
+.fy-vignette,
+.fy-etch img,
+.fy-effects > *,
+.fy-camera,
+.fy-camera > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+.fy-film,
+.fy-vignette {
+  z-index: -1;
+}
+.fy-film {
+  transform: translateY(calc(var(--fy-scroll, 0) * 44%));
+  opacity: var(--fy-hero, 1);
+}
+.fy-stage[data-missing='true'] .fy-film {
+  background: radial-gradient(
+    ellipse at 70% 40%,
+    color-mix(in srgb, var(--accent) 21%, transparent),
+    transparent 68%
+  );
+}
+.fy-stage[data-playing='false'][data-intro='true'] .fy-film {
+  opacity: 1;
+}
+.fy-scene {
+  background: var(--night);
+}
+.fy-scene[data-pending='true'],
+.fy-scene[data-ready='false'] {
+  visibility: hidden;
+}
+.fy-scene[data-outgoing='true'] {
+  z-index: 1;
+}
+.fy-art {
+  position: absolute;
+  width: max(104vw, 182svh, 1136px);
+  aspect-ratio: 1672/941;
+  top: 40%;
+  left: 71%;
+  translate: calc(-1 * var(--focus)) -40%;
+  transform: translate3d(var(--drift-x, 0), var(--drift-y, 0), 0);
+  transition: transform 1.4s cubic-bezier(0.18, 0.65, 0.22, 1);
+  mask-image: linear-gradient(90deg, transparent, #000 21%);
+}
+.fy-stage[data-still='true'] .fy-art {
+  transform: none;
+  transition: none;
+}
+.fy-camera {
+  transform-origin: var(--focus) var(--eye-line);
+}
+.fy-camera img {
+  max-width: none;
+  object-fit: cover;
+}
+/* 按各自的裁切范围还原头像，慢网占位与原画共用镜头。 */
+.fy-camera .fy-preview {
+  inset: auto;
+  height: auto;
+  mask-image: radial-gradient(ellipse closest-side, #000 60%, transparent);
+}
+.fy-ink[data-waiting='true'],
+.fy-detail[data-sharp='false'] {
+  opacity: 0;
+}
+.fy-preview + .fy-ink,
+.fy-detail:not([data-upgraded='true']) {
+  transition: opacity 0.22s ease-out;
+}
+/* 首帧整个画幅都由不透明线稿覆盖，沿同一斜边露出下方原画。 */
+.fy-etch {
+  background: #000;
+  mask: linear-gradient(112deg, transparent 43%, #0005 48%, #000e 52%, #000 56%)
+    100% 0 / 310% 100%;
+}
+/* 同步上色边缘，眼部只保留原线稿和原画。 */
+.fy-etch::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+      112deg,
+      transparent 45%,
+      color-mix(in srgb, var(--accent) 24%, transparent) 49.9%,
+      var(--shimmer) 50%,
+      color-mix(in srgb, var(--accent) 40%, transparent) 50.08%,
+      transparent 51.1%,
+      color-mix(in srgb, var(--accent) 32%, transparent) 51.17%,
+      transparent 54%
+    )
+    100% 0 / 310% 100%;
+  mask-image: radial-gradient(
+    ellipse 22% 26% at var(--focus) var(--eye-line),
+    transparent 54%,
+    #000 100%
+  );
+}
+/* 只有待机高光和粒子需要避开眼部。 */
+.fy-effects {
+  mix-blend-mode: screen;
+  mask-image: radial-gradient(
+    ellipse 16% 21% at var(--focus) var(--eye-line),
+    transparent 58%,
+    black 100%
+  );
+}
+.fy-vignette {
+  background:
+    linear-gradient(
+      0deg,
+      var(--night) 1%,
+      #07070bc9 8%,
+      #05060a50 24%,
+      transparent 39%
+    ),
+    linear-gradient(
+      90deg,
+      #04050bdd 0%,
+      #06070ccc 19%,
+      #06070c85 35%,
+      #06070c1a 54%,
+      transparent 68%
+    ),
+    linear-gradient(#0707117d, #07071133 10%, transparent 21%);
+}
+/* 画面和接入区共用一圈随滚动显现的主题色，首屏保持原色。 */
+.fy-vignette::after,
+.fy-access::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: 170px;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 68% 100% at 66% 0,
+    color-mix(in srgb, var(--fy-tint, white) 12%, transparent),
+    transparent
+  );
+  opacity: min(1, var(--fy-scroll, 0) * 3);
+}
+.fy-vignette::after {
+  bottom: 0;
+  transform: scaleY(-1);
+}
+.fy-access::before {
+  top: 0;
+}
+.fy-home :is(.fy-stage, .fy-access) :is(a, button) {
+  scroll-margin-block: calc(var(--nav-height) + 30px) 30px;
+}
+@media (min-width: 761px) and (min-height: 620px) and (min-aspect-ratio: 6/5) {
+  .fy-story {
+    translate: 0 min(4svh, var(--fy-scroll, 0) * 12svh);
+  }
+}
+.fy-story {
+  position: absolute;
+  top: 46.5%;
+  opacity: var(--fy-story-opacity, 1);
+  left: var(--gutter);
+  transform: translateY(-50%);
+  width: 48%;
+}
+.fy-maker,
+.fy-actions,
+.fy-deck,
+.fy-playback,
+.fy-cast,
+.fy-shortcuts {
+  display: flex;
+  align-items: center;
+}
+.fy-maker {
+  gap: 14px;
+  color: var(--accent);
+  transition: color 0.42s;
+  font-size: clamp(11px, 0.94vw, 16px);
+  font-weight: 630;
+  text-transform: uppercase;
+  letter-spacing: 0.28em;
+}
+.fy-maker[data-maker='xAI'] {
+  text-transform: none;
+}
+.fy-rule {
+  position: relative;
+  margin-left: 4px;
+  width: clamp(55px, 6vw, 125px);
+  height: 1px;
+  background: linear-gradient(to right, currentColor, #ffffff18);
+}
+.fy-rule:after {
+  content: '';
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  top: 50%;
+  left: 100%;
+  translate: -50% -50%;
+  rotate: 45deg;
+  background: currentColor;
+  box-shadow: 0 0 10px currentColor;
+}
+.fy-mark,
+.fy-mark svg {
+  display: block;
+  width: 1.94em;
+  height: 1.94em;
+  letter-spacing: 0;
+}
+
+.fy-type h1 {
+  margin: clamp(14px, 2svh, 26px) 0 clamp(8px, 1.45svh, 20px) -0.05em;
+  position: relative;
+  isolation: isolate;
+  font-family: var(--display);
+  font-size: min(9.8vw, 17.6svh, 238px);
+  font-weight: 650;
+  line-height: 1.02;
+  letter-spacing: -0.068em;
+  color: transparent;
+  width: fit-content;
+  height: 1.06em;
+  white-space: nowrap;
+  text-shadow: 0 6px 42px color-mix(in srgb, var(--accent) 17%, transparent);
+}
+.fy-arc {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  top: -0.095em;
+  left: -6%;
+  width: 112%;
+  height: 0.9em;
+  color: var(--accent);
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #0009 17%,
+    #000 88%,
+    transparent
+  );
+  translate: calc(var(--fy-scroll, 0) * 8%) calc(var(--fy-scroll, 0) * -18%);
+}
+.fy-arc path {
+  vector-effect: non-scaling-stroke;
+}
+.fy-arc-sweep {
+  stroke: white;
+  stroke-width: 1.8;
+  stroke-dasharray: 0.13 1;
+  opacity: 0;
+}
+.fy-arc-glint,
+.fy-arc-sweep {
+  filter: drop-shadow(0 0 3px currentColor) drop-shadow(0 0 7px currentColor);
+}
+.fy-title-base,
+.fy-title-etch,
+.fy-title-fill {
+  display: block;
+  padding: 0 0.12em 0.18em 0;
+}
+.fy-title-base {
+  background: linear-gradient(163deg, #fff 32%, var(--shimmer) 78%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.fy-title-etch,
+.fy-title-fill {
+  position: absolute;
+  inset: 0;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.fy-title-etch {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 1.15px color-mix(in srgb, var(--accent) 68%, white);
+  text-shadow: 0 0 16px color-mix(in srgb, var(--accent) 50%, transparent);
+  opacity: 0;
+}
+.fy-title-fill {
+  background: linear-gradient(
+    108deg,
+    var(--accent) 0%,
+    color-mix(in srgb, var(--accent) 64%, white) 40%,
+    #fff 52%,
+    var(--accent) 76%,
+    #fff 100%
+  );
+  background-size: 240% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  opacity: 0;
+}
+.fy-type h1.fy-long > span {
+  font-size: 0.86em;
+  line-height: 1.2;
+}
+.fy-type p {
+  font-size: clamp(18px, 1.57vw, 32px);
+  font-weight: 500;
+  letter-spacing: 0.075em;
+  text-wrap: balance;
+  line-height: 1.65;
+  color: #fff5efed;
+  text-shadow: 0 2px 16px #110e18;
+  max-width: 31em;
+  display: grid;
+}
+/* 共用同一行高，切换语言或角色时，较长的介绍不会推移操作区。 */
+.fy-type p span {
+  grid-area: 1 / 1;
+}
+.fy-type p span[aria-hidden='true'] {
+  visibility: hidden;
+}
+.fy-actions {
+  gap: clamp(12px, 1.4vw, 28px);
+  margin-top: clamp(32px, 7.5svh, 92px);
+}
+.fy-actions a,
+.fy-shortcuts a {
+  height: clamp(54px, 6.2svh, 72px);
+  padding: 0 clamp(22px, 2.1vw, 44px);
+  border-radius: 9px;
+  font-size: clamp(16px, 1.34vw, 23px);
+  font-weight: 610;
+  letter-spacing: 0.03em;
+  gap: 12px;
+  transition:
+    transform 0.22s,
+    background-color 0.35s,
+    color 0.28s,
+    border-color 0.28s;
+}
+.fy-actions a svg,
+.fy-shortcuts a svg {
+  width: 1.12em;
+  height: 1.12em;
+}
+.fy-home .fy-primary {
+  color: #131119;
+  text-shadow: none;
+  background-color: #fff0df;
+  background-image: linear-gradient(112deg, #ffffff75, #ffffff05 90%);
+  border-color: #fff7;
+  box-shadow: 0 3px 15px #0002;
+}
+.fy-home .fy-primary:hover {
+  background-color: #fffaf5;
+  transform: translateY(-2px);
+}
+.fy-home .fy-secondary {
+  color: #fffaf6;
+  text-shadow: 0 2px 8px #090611;
+  background: transparent;
+  border-color: transparent;
+  padding-inline: clamp(8px, 1vw, 18px);
+}
+.fy-home .fy-secondary:hover {
+  background-color: #ffffff10;
+  color: white;
+}
+.fy-endpoint span {
+  font-family: var(--mono);
+  letter-spacing: 0.018em;
+}
+.fy-home .fy-endpoint svg {
+  width: 1.12em;
+  height: 1.12em;
+  color: var(--accent);
+}
+.fy-home :is(.fy-stage, .fy-access) :is(a, button) svg {
+  transition:
+    transform 0.23s ease-out,
+    color 0.3s;
+}
+.fy-home .fy-primary:hover svg,
+.fy-home .fy-secondary:hover svg {
+  transform: translate(2px, -2px);
+}
+.fy-home .fy-endpoint:hover svg {
+  transform: scale(1.09);
+}
+.fy-home :is(.fy-stage, .fy-access) :is(a, button):active {
+  transform: translateY(1px) scale(0.98);
+}
+.fy-home :is(.fy-stage, .fy-access):focus {
+  outline: none;
+}
+.fy-home :is(.fy-stage, .fy-access) :is(a, button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.fy-deck {
+  position: absolute;
+  inset: auto var(--edge) clamp(6px, 1.2svh, 24px);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  column-gap: 12px;
+  row-gap: clamp(4px, 0.8svh, 14px);
+  padding-top: clamp(6px, 1svh, 16px);
+  border-top: 0;
+  opacity: var(--fy-deck-opacity, 1);
+}
+.fy-stage .fy-down,
+.fy-access .fy-up {
+  font-size: clamp(12px, 0.9vw, 16px);
+  letter-spacing: 0.08em;
+  font-weight: 530;
+  gap: 10px;
+  height: 42px;
+  padding-inline: 15px;
+  color: #ffffffcf;
+  background: none;
+  justify-self: center;
+  transition:
+    color 0.25s,
+    background-color 0.25s;
+}
+.fy-stage .fy-down {
+  grid-column: 2;
+  grid-row: 2;
+  width: 54px;
+  padding: 0;
+}
+.fy-stage .fy-down:hover,
+.fy-access .fy-up:hover {
+  background: #ffffff0e;
+  color: #fff;
+}
+.fy-home :is(.fy-down, .fy-up) svg {
+  height: 1.6em;
+  width: 1.6em;
+  color: var(--accent);
+}
+.fy-stage .fy-down:hover svg {
+  transform: translateY(3px);
+}
+.fy-access .fy-up:hover svg {
+  transform: translateY(-3px);
+}
+.fy-playback {
+  gap: clamp(10px, 0.9vw, 16px);
+  font: 500 clamp(13px, 1vw, 18px) var(--mono);
+  letter-spacing: 0.04em;
+}
+.fy-playback > span:first-of-type {
+  font-size: 1.38em;
+}
+.fy-playback > span:last-child {
+  opacity: 0.56;
+}
+.fy-track {
+  position: relative;
+  width: min(5.7vw, 125px);
+  height: 2px;
+  background: #ffffff35;
+}
+.fy-track i {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transition: background-color 0.32s;
+  transform-origin: left;
+}
+.fy-cast {
+  gap: clamp(10px, 1.3vw, 30px);
+  padding: 8px 0;
+  font-family: var(--display);
+}
+.fy-current {
+  display: none;
+}
+.fy-cast .fy-character {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: auto;
+  height: 44px;
+  padding: 0 2px;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #f1f0f2c9;
+  font-size: clamp(14px, 0.98vw, 17px);
+  letter-spacing: -0.015em;
+  line-height: 1;
+  font-weight: 540;
+  transition:
+    color 0.28s ease,
+    transform 0.28s ease;
+}
+.fy-portrait {
+  display: block;
+  position: relative;
+  width: clamp(32px, 2.15vw, 42px);
+  aspect-ratio: 1;
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #ffffff16;
+  box-shadow: inset 0 0 0 1px #fff2;
+  transition:
+    box-shadow 0.28s ease,
+    transform 0.32s ease;
+}
+.fy-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.84;
+  filter: saturate(0.84);
+  transition:
+    opacity 0.28s ease,
+    filter 0.28s ease;
+}
+.fy-cast .fy-character:is(:hover, [aria-pressed='true']) {
+  color: #fff;
+  background: transparent;
+}
+@media (hover: hover) and (pointer: fine) {
+  .fy-cast .fy-character:hover {
+    transform: translateY(-2px);
+  }
+}
+.fy-character:is(:hover, [aria-pressed='true']) img {
+  opacity: 1;
+  filter: none;
+}
+.fy-cast .fy-character[aria-pressed='true'] {
+  color: color-mix(in srgb, var(--accent) 55%, white);
+  text-shadow: 0 0 15px color-mix(in srgb, var(--accent) 42%, transparent);
+}
+.fy-cast .fy-character[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -4px;
+  left: 38px;
+  height: 1px;
+  transform-origin: left;
+  background: linear-gradient(90deg, var(--accent), #fff8, transparent);
+  box-shadow: 0 0 11px color-mix(in srgb, var(--accent) 50%, transparent);
+}
+.fy-character[aria-pressed='true'] .fy-portrait {
+  transform: scale(1.08);
+  box-shadow:
+    0 0 0 2px var(--night),
+    0 0 0 3.5px var(--accent),
+    0 0 20px color-mix(in srgb, var(--accent) 58%, transparent);
+}
+.fy-stage :is(.fy-icon, .fy-arrow, .fy-focus) {
+  color: #fffc;
+  background: none;
+}
+.fy-stage :is(.fy-icon, .fy-arrow) {
+  width: clamp(40px, 2.9vw, 48px);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #ffffff50;
+  padding: 0;
+}
+.fy-icon svg {
+  fill: currentColor;
+  width: 13px;
+  height: 13px;
+}
+.fy-cast .fy-arrow {
+  margin-inline: -7px;
+  border-color: transparent;
+  color: #ffffffb8;
+}
+.fy-cast .fy-arrow svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 1.4;
+}
+.fy-stage :is(.fy-icon, .fy-arrow, .fy-focus):hover {
+  color: white;
+  border-color: var(--accent);
+  background: #ffffff18;
+}
+.fy-stage .fy-focus {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  min-height: 42px;
+  gap: 11px;
+  letter-spacing: 0.07em;
+  font-size: 13px;
+  padding: 0 12px;
+}
+.fy-stage .fy-focus svg {
+  width: 18px;
+  height: 18px;
+}
+.fy-stage[data-wallpaper='true']
+  :is(.fy-story, .fy-cast, .fy-vignette, .fy-down),
+.fy-home:has([data-wallpaper='true']) :is(header, .fy-lower) {
+  display: none;
+}
+.fy-stage[data-wallpaper='true'] .fy-deck {
+  border: 0;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  opacity: 1;
+}
+.fy-stage[data-wallpaper='true'] .fy-playback {
+  /* 保留进度动画，壁纸模式下仍按原节奏换角。 */
+  visibility: hidden;
+  pointer-events: none;
+}
+.fy-stage[data-wallpaper='true'] .fy-focus {
+  margin-left: auto;
+  background: #04040994;
+  border-radius: 24px;
+  color: #fff;
+}
+.fy-stage[data-wallpaper='true'] .fy-art {
+  left: var(--focus);
+  mask: none;
+}
+.fy-footer {
+  background: var(--night);
+  --foreground: #fff;
+  --muted-foreground: #e9e7f2;
+  --border: #fff3;
+}
+.fy-footer > div {
+  max-width: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.4rem;
+  padding: 24px var(--gutter);
+}
+.fy-footer > div > div:last-child {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  flex-wrap: wrap;
+}
+.fy-footer > div > div:first-child > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.fy-footer svg {
+  width: 26px;
+  height: 26px;
+}
+.fy-footer > div > div:first-child > div:first-child > p {
+  display: none;
+}
+.fy-lower {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+.fy-access {
+  --accent: var(--fy-tint, #ffab73);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-height: 530px;
+  padding: calc(var(--nav-height) + 16px) var(--gutter) 21svh;
+  color: var(--fg);
+  background: var(--night);
+}
+.fy-planets,
+.fy-orbit {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.fy-planets {
+  overflow: hidden;
+  background: radial-gradient(
+    ellipse at 74% 43%,
+    color-mix(in srgb, var(--accent) 15%, transparent),
+    transparent 55%
+  );
+  opacity: var(--fy-orbit, 0);
+  mask-image: linear-gradient(transparent, #000 19%, #000 86%, transparent);
+}
+.fy-orbit-art {
+  position: absolute;
+  inset: 0;
+  mask-image: linear-gradient(90deg, #0003, #0006 32%, black 59%);
+}
+.fy-lights {
+  position: absolute;
+  width: min(40%, 62svh, 86vw);
+  aspect-ratio: 3;
+  left: var(--orbit-x);
+  top: var(--orbit-y);
+  translate: -50% -50%;
+  rotate: -16deg;
+}
+.fy-lights svg {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (offset-path: ellipse(50% 50% at center)) {
+    .fy-lights[data-moving='true'] svg {
+      display: block;
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      color: var(--shimmer, #fff);
+      fill: currentColor;
+      filter: drop-shadow(0 0 5px var(--accent));
+      offset-path: ellipse(50% 50% at center);
+      offset-rotate: 0deg;
+      animation: fy-revolve 16s linear infinite;
+    }
+    .fy-lights[data-moving='true'] svg:nth-child(2) {
+      animation-delay: -5.6s;
+      width: 10px;
+      height: 10px;
+    }
+    .fy-lights[data-moving='true'] svg:nth-child(3) {
+      animation-delay: -11.2s;
+      width: 7px;
+      height: 7px;
+    }
+  }
+}
+@keyframes fy-revolve {
+  0% {
+    offset-distance: 0%;
+    opacity: 1;
+  }
+  38%,
+  78% {
+    opacity: 0.23;
+  }
+  57%,
+  100% {
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+  }
+}
+.fy-orbit-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--orbit-x) var(--orbit-y);
+  opacity: 0;
+  transition: opacity 0.42s ease;
+}
+.fy-orbit-art[data-ready='true'] img {
+  opacity: 1;
+}
+.fy-orbit {
+  width: 100%;
+  height: calc(100% + 158px);
+  top: -158px;
+}
+.fy-connect {
+  width: min(44vw, 845px);
+  text-shadow: 0 2px 12px #04051199;
+}
+.fy-connect > * {
+  opacity: clamp(0.26, var(--reveal), 1);
+  transform: translateY(calc((1 - var(--reveal)) * var(--rise, 14px)));
+}
+.fy-access:focus-within:not(:focus) .fy-connect > * {
+  opacity: 1;
+  transform: none;
+}
+.fy-access-head {
+  --reveal: var(--fy-lead, 1);
+  --rise: 8px;
+}
+.fy-access .fy-maker {
+  gap: 12px;
+  letter-spacing: 0.13em;
+}
+.fy-access .fy-rule {
+  transform-origin: left;
+  transform: scaleX(var(--reveal));
+}
+.fy-access h2 {
+  font-size: clamp(34px, 4vw, 88px);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  margin-block: 0.38em 0.58em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.fy-connect .fy-endpoint {
+  --reveal: var(--fy-address, 1);
+  --rise: 11px;
+  width: 100%;
+  justify-content: space-between;
+  flex-direction: row-reverse;
+  gap: 10px;
+  height: clamp(54px, 6.9svh, 90px);
+  padding-inline: clamp(14px, 1.7vw, 36px);
+  background: #ffffff0d;
+  border: 1px solid #ffffff45;
+  border-radius: 10px;
+  color: white;
+  font-size: clamp(14px, 1.33vw, 26px);
+}
+.fy-connect .fy-endpoint:hover {
+  border-color: var(--accent);
+}
+.fy-shortcuts,
+.fy-resources {
+  --reveal: var(--fy-access, 1);
+  gap: clamp(10px, 1.5vw, 32px);
+  margin-top: clamp(18px, 3svh, 44px);
+}
+.fy-shortcuts a {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
+}
+.fy-resources {
+  display: flex;
+  align-items: center;
+  margin-top: 12px;
+  font-size: clamp(13px, 0.92vw, 18px);
+}
+.fy-resources a {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 40px;
+  color: #fffc;
+}
+.fy-resources a:hover {
+  color: var(--accent);
+}
+.fy-resources svg {
+  width: 1em;
+}
+.fy-access .fy-up {
+  position: absolute;
+  bottom: 18px;
+  right: var(--edge);
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #fff4;
+  border-radius: 50%;
+}
+@keyframes fy-draw {
+  from {
+    mask-position: 100% 0;
+    background-position: 100% 0;
+  }
+  to {
+    mask-position: 0 0;
+    background-position: 0 0;
+  }
+}
+@keyframes fy-out {
+  to {
+    opacity: 0;
+    scale: 1.025;
+    translate: -0.7% 0;
+  }
+}
+@keyframes fy-settle {
+  from {
+    scale: 1.024;
+  }
+  to {
+    scale: 1;
+  }
+}
+@keyframes fy-arc-sweep {
+  from {
+    stroke-dashoffset: 0.13;
+    opacity: 0;
+  }
+  20%,
+  82% {
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: -1;
+    opacity: 0;
+  }
+}
+@keyframes fy-glint {
+  from {
+    opacity: 0;
+    scale: 0.25;
+  }
+  33% {
+    opacity: 1;
+    scale: 1.55;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@keyframes fy-orbit {
+  0%,
+  52% {
+    stroke-dashoffset: 0.12;
+    opacity: 0;
+  }
+  56%,
+  83% {
+    opacity: 0.92;
+  }
+  89%,
+  100% {
+    stroke-dashoffset: -1;
+    opacity: 0;
+  }
+}
+@keyframes fy-in {
+  from {
+    opacity: var(--fy-type-start, 0.62);
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fy-title-etch {
+  0% {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0;
+  }
+  9% {
+    opacity: 1;
+  }
+  25%,
+  70% {
+    clip-path: inset(0);
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(0);
+    opacity: 0;
+  }
+}
+@keyframes fy-title-fill {
+  0% {
+    clip-path: inset(0 100% 0 0);
+    background-position: 0 50%;
+    opacity: 1;
+  }
+  74% {
+    clip-path: inset(0);
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(0);
+    background-position: 100% 50%;
+    opacity: 0;
+  }
+}
+@keyframes fy-title-base {
+  from {
+    /* 慢网时读者已经看到了标题，让它逐渐过渡到描边。 */
+    opacity: var(--fy-type-start, 1);
+  }
+  25%,
+  80% {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes fy-rise {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes fy-zoom {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.03) translate3d(-0.45%, 0.55%, 0);
+  }
+}
+@keyframes fy-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fy-stage[data-still='false'] .fy-character[aria-pressed='true']::after {
+    animation: fy-rise 0.35s ease both;
+  }
+  .fy-scene[data-ready='true'] .fy-camera {
+    animation: fy-zoom 12s ease-in-out infinite alternate;
+  }
+  .fy-stage[data-still='true'] .fy-camera {
+    animation: none;
+  }
+  .fy-stage[data-intro='true'] {
+    --fy-reveal-delay: 0.35s;
+    --fy-color-time: 0.9s;
+  }
+  .fy-stage[data-intro-mode='switch'] {
+    /* 换角先用 140ms 退场，再完整保留 240ms 黑底线稿。 */
+    --fy-reveal-delay: 0.38s;
+    --fy-color-time: 0.64s;
+    --fy-type-start: 0;
+  }
+  .fy-scene[data-intro='true'] .fy-art {
+    transform-origin: var(--focus) var(--eye-line);
+    animation: fy-settle calc(var(--fy-reveal-delay) + var(--fy-color-time))
+      cubic-bezier(0.2, 0.65, 0.3, 1) both;
+  }
+  .fy-etch,
+  .fy-etch::after {
+    animation: fy-draw var(--fy-color-time) var(--fy-reveal-delay)
+      cubic-bezier(0.37, 0, 0.55, 1) both;
+  }
+  .fy-scene[data-outgoing='true'] {
+    animation: fy-out 0.14s ease-in-out both;
+  }
+  .fy-effects {
+    animation: fy-rise 0.42s both;
+  }
+  .fy-stage[data-intro='true'] .fy-type > :is(.fy-maker, p) {
+    animation: fy-in 0.52s cubic-bezier(0.19, 0.85, 0.35, 1) both;
+  }
+  .fy-stage[data-intro-mode='switch'] .fy-arc {
+    animation: fy-rise 0.65s calc(var(--fy-reveal-delay) - 0.24s) both;
+  }
+  .fy-stage[data-intro='true'] .fy-arc-sweep {
+    animation: fy-arc-sweep 0.8s calc(var(--fy-reveal-delay) - 0.29s)
+      cubic-bezier(0.32, 0, 0.25, 1) both;
+  }
+  .fy-stage[data-intro='true'] .fy-arc-glint {
+    transform-box: fill-box;
+    transform-origin: 56% 50%;
+    animation: fy-glint 0.58s calc(var(--fy-reveal-delay) + 0.02s) both;
+  }
+  .fy-stage[data-intro='true'] .fy-title-base {
+    animation: fy-title-base calc(var(--fy-reveal-delay) + var(--fy-color-time))
+      ease-in-out both;
+  }
+  .fy-stage[data-intro='true'] .fy-title-etch {
+    opacity: 1;
+    animation: fy-title-etch calc(var(--fy-color-time) + 0.3s)
+      calc(var(--fy-reveal-delay) - 0.3s) ease-out both;
+  }
+  .fy-stage[data-intro='true'] .fy-title-fill {
+    opacity: 1;
+    animation: fy-title-fill var(--fy-color-time) var(--fy-reveal-delay)
+      cubic-bezier(0.37, 0, 0.55, 1) both;
+  }
+  .fy-stage[data-intro='true'] .fy-type p {
+    animation-delay: calc(var(--fy-reveal-delay) + 0.07s);
+  }
+  .fy-track i {
+    animation: fy-progress 18s linear both;
+  }
+  .fy-trace {
+    stroke-dasharray: 0.09 1;
+    filter: drop-shadow(0 0 3px var(--shimmer))
+      drop-shadow(0 0 10px var(--accent));
+    animation: fy-orbit 5.6s linear infinite;
+  }
+  .fy-stage[data-loading='true'] .fy-track i,
+  .fy-stage:has([data-ready='false']) .fy-track i,
+  .fy-stage[data-playing='false'] :is(.fy-camera, .fy-trace, .fy-track i) {
+    animation-play-state: paused;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fy-home * {
+    transition: none !important;
+  }
+  .fy-etch,
+  .fy-playback .fy-track i {
+    display: none;
+  }
+}
+@media (max-width: 1140px) {
+  .fy-home {
+    --edge: 3.2vw;
+    --gutter: 6.5vw;
+  }
+}
+@media (max-width: 1360px) {
+  .fy-playback {
+    gap: 10px;
+  }
+  .fy-track {
+    width: 4vw;
+  }
+  .fy-stage .fy-focus span {
+    display: none;
+  }
+  .fy-stage .fy-focus {
+    width: 40px;
+    padding: 0;
+  }
+  .fy-stage .fy-focus svg {
+    width: 18px;
+  }
+  .fy-cast .fy-arrow {
+    margin-inline: 0;
+  }
+  .fy-cast {
+    gap: 1vw;
+  }
+  .fy-cast .fy-character {
+    gap: 6px;
+    font-size: clamp(12px, 1.18vw, 14px);
+  }
+  .fy-portrait {
+    width: 30px;
+  }
+}
+@media (max-aspect-ratio: 6/5) and (min-width: 761px) {
+  .fy-art {
+    width: 202svh;
+    left: 74%;
+    top: 33%;
+  }
+  .fy-type h1 {
+    font-size: 11vw;
+  }
+  .fy-story {
+    top: 54%;
+  }
+  .fy-vignette {
+    background:
+      linear-gradient(0deg, var(--night) 1%, #05060a99 22%, transparent 75%),
+      linear-gradient(63deg, #040612 10%, #04061294 40%, transparent 72%);
+  }
+}
+@media (min-width: 761px) and (max-width: 1360px) and (min-aspect-ratio: 4/5) {
+  .fy-vignette::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(#06071140, transparent 19%),
+      radial-gradient(
+        ellipse 37% 40% at 29% 57%,
+        #0506106b 32%,
+        transparent 92%
+      );
+  }
+}
+@media (max-width: 1080px) {
+  .fy-playback > span {
+    display: none;
+  }
+  .fy-playback .fy-track {
+    display: block;
+    position: absolute;
+    inset: -1px 0 auto;
+    width: auto;
+    background: transparent;
+  }
+}
+@media (min-width: 821px) and (max-width: 1080px) and (min-height: 541px) {
+  .fy-playback {
+    gap: 4px;
+  }
+  .fy-playback > span:not(.fy-track) {
+    display: inline;
+    font-size: 12px;
+  }
+  .fy-playback > span:last-child::before {
+    content: '/ ';
+  }
+}
+@media (min-width: 821px) and (max-width: 1000px) {
+  .fy-cast {
+    gap: 0.75vw;
+  }
+  .fy-cast .fy-character {
+    gap: 5px;
+    padding-inline: 0;
+  }
+  .fy-portrait {
+    width: 27px;
+  }
+}
+@media (max-width: 1000px) {
+  .fy-actions {
+    gap: 10px;
+  }
+  .fy-actions a {
+    padding-inline: 14px;
+    font-size: 14px;
+  }
+  .fy-connect {
+    width: 48vw;
+  }
+  .fy-shortcuts a {
+    font-size: 14px;
+    height: 44px;
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 760px) and (orientation: portrait), (max-aspect-ratio: 4/5) {
+  .fy-footer > div {
+    gap: 8px;
+    padding: 12px var(--edge) max(12px, env(safe-area-inset-bottom));
+  }
+  .fy-footer > div > div:last-child {
+    gap: 3px;
+    font-size: 11px;
+    text-align: center;
+  }
+  .fy-footer > div > div:last-child > div {
+    font-size: inherit;
+    text-align: inherit;
+  }
+  .fy-footer svg {
+    height: 21px;
+    width: 21px;
+  }
+  .fy-footer > div,
+  .fy-footer > div > div:first-child > div:first-child {
+    flex-direction: column;
+  }
+  .fy-home {
+    --edge: 5vw;
+    --gutter: var(--edge);
+    --nav-height: 60px;
+  }
+  .fy-home header nav {
+    height: var(--nav-height);
+    border: none;
+  }
+  .fy-home header [title='枫莹 API'] {
+    font-size: 18px;
+  }
+  .fy-home header nav > div:first-child svg {
+    width: 29px;
+    height: 29px;
+  }
+  .fy-type h1.fy-long > span {
+    font-size: inherit;
+    line-height: inherit;
+  }
+  .fy-arc {
+    width: 106%;
+    left: -3%;
+    top: -0.045em;
+    height: 0.68em;
+  }
+  .fy-arc path:first-child {
+    display: none;
+  }
+  .fy-stage {
+    min-height: 670px;
+  }
+  .fy-art {
+    width: auto;
+    height: max(63%, 99vw);
+    left: 50%;
+    top: 0;
+    translate: calc(-1 * var(--focus)) 0;
+    mask: none;
+  }
+  .fy-film {
+    transform: translateY(calc(var(--fy-scroll, 0) * 56%));
+  }
+  .fy-vignette {
+    background:
+      linear-gradient(0deg, var(--night) 37%, transparent 63%),
+      linear-gradient(0deg, transparent 65%, #06060b80 100%);
+  }
+  .fy-story {
+    top: auto;
+    bottom: calc(max(17svh, 150px) + env(safe-area-inset-bottom));
+    width: 100%;
+    left: 0;
+    max-width: none;
+    text-align: center;
+    transform: none;
+    padding: 0 4vw;
+  }
+  .fy-type h1 {
+    height: 1.1em;
+    font-size: clamp(56px, min(15vw, 8.5svh), 100px);
+    margin: 8px auto;
+    line-height: 1.04;
+  }
+  .fy-type p {
+    font-size: clamp(14px, 3.8vw, 20px);
+    letter-spacing: 0.035em;
+    margin: auto;
+    max-width: 36rem;
+  }
+  .fy-maker {
+    justify-content: center;
+    font-size: 10px;
+    gap: 10px;
+    line-height: 1;
+  }
+  .fy-mark,
+  .fy-mark svg {
+    width: 1.5em;
+    height: 1.5em;
+  }
+  .fy-rule {
+    display: none;
+  }
+  .fy-actions {
+    justify-content: center;
+    gap: 12px;
+    margin-top: clamp(19px, 2.7svh, 32px);
+  }
+  .fy-actions a {
+    height: 45px;
+    min-width: min(37vw, 192px);
+    max-width: 44vw;
+    white-space: normal;
+    line-height: 1.15;
+    text-align: center;
+    padding-inline: 14px;
+    gap: 8px;
+    font-size: 14px;
+  }
+  .fy-deck {
+    inset-inline: 0;
+    max-width: 552px;
+    margin-inline: auto;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    row-gap: 3px;
+    padding: 6px 0 0;
+    border-color: #ffffff20;
+  }
+  .fy-cast {
+    grid-column: 1/-1;
+    grid-row: 1;
+  }
+  .fy-playback {
+    grid-area: 2/1;
+    margin-left: var(--edge);
+  }
+  .fy-stage .fy-focus {
+    grid-area: 2/3;
+    margin-right: var(--edge);
+    border: 1px solid #ffffff40;
+    padding: 0;
+  }
+  .fy-stage .fy-focus span,
+  .fy-playback > span:not(.fy-track) {
+    display: none;
+  }
+  .fy-stage :is(.fy-icon, .fy-focus) {
+    border-radius: 50%;
+    width: 42px;
+    height: 42px;
+  }
+  .fy-playback .fy-track {
+    position: absolute;
+    inset: -1px 4vw auto;
+    width: auto;
+    opacity: 1;
+    height: 2px;
+    background: transparent;
+  }
+  .fy-stage[data-wallpaper='true'] .fy-art {
+    height: 100%;
+    left: 50%;
+  }
+  .fy-stage[data-wallpaper='true'] .fy-focus {
+    grid-row: 1;
+  }
+  .fy-access {
+    min-height: 0;
+    padding: 0 var(--edge) 60px;
+    align-items: start;
+  }
+  .fy-connect {
+    width: min(100%, 520px);
+    margin: 43svh auto 0;
+  }
+  .fy-orbit-art {
+    inset: auto;
+    width: max(194vw, 95svh, 635px);
+    height: auto;
+    aspect-ratio: 1672/941;
+    left: 50%;
+    top: 28%;
+    translate: calc(-1 * var(--orbit-x)) calc(-1 * var(--orbit-y));
+    mask-image: linear-gradient(black 64%, transparent 98%);
+  }
+  .fy-planets {
+    mask-image: linear-gradient(transparent, black 10%, black 54%, transparent);
+  }
+  .fy-access h2 {
+    font-size: clamp(28px, 7.6vw, 42px);
+  }
+  .fy-access .fy-maker {
+    justify-content: start;
+    font-size: 12px;
+  }
+  .fy-connect .fy-endpoint {
+    height: 56px;
+    font-size: clamp(12px, 3.45vw, 17px);
+    padding-inline: 12px;
+  }
+  .fy-shortcuts {
+    gap: 10px;
+  }
+  .fy-shortcuts a {
+    padding-inline: 10px;
+    font-size: clamp(12px, 3.4vw, 16px);
+    gap: 6px;
+    max-width: 50%;
+  }
+  .fy-shortcuts .fy-secondary {
+    padding-inline: 4px;
+  }
+  .fy-resources {
+    gap: 20px;
+  }
+  .fy-access .fy-up {
+    bottom: 10px;
+  }
+}
+@media (max-height: 670px) and (orientation: portrait) {
+  .fy-connect {
+    margin-top: 40svh;
+  }
+  .fy-connect .fy-endpoint {
+    height: 45px;
+  }
+  .fy-resources {
+    margin-top: 4px;
+  }
+  .fy-shortcuts {
+    margin-top: 12px;
+  }
+  .fy-access {
+    padding-bottom: 52px;
+  }
+  .fy-orbit-art {
+    top: 29%;
+    max-height: 51svh;
+  }
+  .fy-orbit-art img {
+    object-fit: contain;
+  }
+  .fy-access .fy-up {
+    bottom: 6px;
+  }
+  .fy-stage {
+    min-height: 610px;
+  }
+  .fy-story {
+    bottom: calc(140px + env(safe-area-inset-bottom));
+  }
+  .fy-type h1 {
+    margin-block: 5px;
+    font-size: min(14.5vw, 52px);
+  }
+  .fy-actions {
+    margin-top: 12px;
+  }
+}
+@media (max-width: 760px) and (orientation: landscape),
+  (max-height: 540px) and (orientation: landscape) {
+  .fy-home {
+    --nav-height: 52px;
+    --gutter: 5vw;
+  }
+  .fy-stage {
+    min-height: 320px;
+  }
+  .fy-art {
+    width: max(105vw, 182svh, 586px);
+  }
+  .fy-story {
+    top: 46%;
+    width: 55%;
+  }
+  .fy-type h1 {
+    font-size: min(8vw, 15svh);
+    margin: 5px 0 6px;
+  }
+  .fy-type p {
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  .fy-maker {
+    font-size: 9px;
+  }
+  .fy-actions {
+    margin-top: 14px;
+    gap: 8px;
+  }
+  .fy-actions a {
+    height: 35px;
+    padding-inline: 12px;
+    font-size: 12px;
+    gap: 6px;
+  }
+  .fy-deck {
+    bottom: clamp(6px, 2svh, 12px);
+    padding-top: 3px;
+    row-gap: 0;
+  }
+  .fy-stage .fy-down {
+    grid-area: 1 / 3;
+    justify-self: end;
+    margin-right: 42px;
+    width: 40px;
+    padding: 0;
+  }
+  .fy-access {
+    min-height: max(338px, 95svh);
+    padding-block: 64px 28px;
+  }
+  .fy-access h2 {
+    font-size: clamp(24px, 4vw, 38px);
+  }
+  .fy-connect .fy-endpoint {
+    height: 43px;
+    font-size: clamp(11px, 1.8vw, 16px);
+    padding-inline: 9px;
+  }
+  .fy-shortcuts {
+    margin-top: 12px;
+    gap: 5px;
+  }
+  .fy-shortcuts a {
+    height: 40px;
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+  .fy-resources {
+    margin-top: 4px;
+  }
+
+  .fy-stage .fy-focus span {
+    display: none;
+  }
+  .fy-stage .fy-focus {
+    width: 36px;
+    padding: 0;
+  }
+}
+
+@media (max-width: 820px), (max-aspect-ratio: 4/5) {
+  .fy-cast {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    width: min(100%, 552px);
+    justify-self: center;
+    gap: 0;
+    padding: 0 4px 22px;
+    justify-items: center;
+  }
+  .fy-cast .fy-character {
+    width: 100%;
+    height: 44px;
+    padding: 0;
+  }
+  .fy-cast .fy-character > span:last-child,
+  .fy-cast .fy-character[aria-pressed='true']::after {
+    display: none;
+  }
+  .fy-cast .fy-arrow {
+    width: min(42px, 100%);
+    margin: 0;
+    border-color: transparent;
+  }
+  .fy-current {
+    display: flex;
+    position: absolute;
+    inset: auto 0 0;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--shimmer);
+    line-height: 18px;
+    pointer-events: none;
+  }
+  .fy-current small {
+    color: #ffffffbf;
+    font: 11px var(--mono);
+    letter-spacing: 0.04em;
+  }
+  .fy-current::before,
+  .fy-current::after {
+    content: '';
+    width: 32px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent));
+  }
+  .fy-current::after {
+    transform: scaleX(-1);
+  }
+}
+@media (max-width: 820px) and (orientation: landscape),
+  (min-width: 761px) and (max-width: 820px) and (min-aspect-ratio: 4/5) {
+  .fy-deck {
+    grid-template-columns: 1fr min(536px, 100% - 188px) 1fr;
+    bottom: clamp(8px, 2.5svh, 24px);
+  }
+  .fy-cast .fy-character {
+    height: 36px;
+  }
+  .fy-portrait {
+    width: 24px;
+    height: 24px;
+    flex-basis: 24px;
+  }
+}
+@media (max-height: 540px) and (min-width: 821px) {
+  .fy-cast {
+    grid-column: 2;
+  }
+  .fy-deck {
+    grid-template-columns: 1fr auto minmax(86px, 1fr);
+  }
+  .fy-cast .fy-character {
+    gap: 4px;
+    font-size: 12px;
+  }
+  .fy-portrait {
+    width: 25px;
+  }
+}
+@media (max-width: 420px) and (orientation: portrait) {
+  /* 七个头像占满第一行。320px 屏上每个点击区域仍有 44 × 44px。 */
+  .fy-cast {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    padding: 0 6px;
+  }
+  .fy-cast .fy-character {
+    grid-row: 1;
+  }
+  .fy-cast .fy-arrow {
+    grid-row: 2;
+    width: 44px;
+    height: 36px;
+    grid-column: -3 / -1;
+    justify-self: start;
+  }
+  .fy-cast .fy-arrow:first-child {
+    grid-column: 1 / 3;
+    justify-self: end;
+  }
+  .fy-current {
+    height: 36px;
+    gap: 8px;
+  }
+  .fy-current::before,
+  .fy-current::after {
+    display: none;
+  }
+  .fy-story {
+    bottom: calc(max(17svh, 158px) + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 420px) and (max-height: 610px) and (orientation: portrait) {
+  .fy-stage {
+    min-height: calc(610px + env(safe-area-inset-bottom));
+  }
+  .fy-vignette::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      transparent 28%,
+      #090a0f88 42%,
+      transparent 63%
+    );
+  }
+  .fy-stage .fy-maker {
+    text-shadow: 0 1px 5px #090a0fd9;
+  }
+}
+@media (max-width: 420px) and (max-height: 670px) and (orientation: portrait) {
+  .fy-type p {
+    line-height: 1.45;
+  }
+  .fy-story {
+    bottom: calc(150px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 380px) {
+  .fy-actions a {
+    font-size: 13px;
+    padding-inline: 10px;
+    gap: 6px;
+  }
+  .fy-type p {
+    font-size: 13px;
+  }
+}
+@media (max-width: 340px) {
+  .fy-actions a svg {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .fy-stage .fy-type h1 .fy-title-base {
+    animation: none;
+    -webkit-text-fill-color: CanvasText;
+    opacity: 1;
+  }
+  .fy-arc,
+  .fy-title-etch,
+  .fy-title-fill {
+    display: none;
+  }
+}

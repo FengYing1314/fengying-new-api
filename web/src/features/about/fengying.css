@@ -1,0 +1,685 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+.fy-doc {
+  --accent: #ffc494;
+  --line: #ffffff24;
+  --muted-foreground: #b9b9cb;
+  --border: #ffffff26;
+  --foreground: #fffaf5;
+  --ring: #ffc494;
+  --input: #ffffff32;
+  --ink: #eeeef9;
+}
+.fy-doc main {
+  padding-top: var(--nav-height);
+  color: var(--ink);
+  background: #0b0c13;
+}
+.fy-doc main :is(a, button):focus-visible,
+.fy-manual section:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+.fy-cover {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  --cover-height: clamp(240px, 20.8vw, 390px);
+  min-height: var(--cover-height);
+  padding: 30px max(var(--gutter), (100% - 1540px)/2);
+  background: #05061a;
+  border-bottom: 1px solid var(--line);
+}
+.fy-cover > img {
+  position: absolute;
+  top: 46%;
+  left: min(75.6%, 50% + 450px);
+  translate: -75.6% -44%;
+  width: min(100%, var(--cover-height) * 2.92);
+  height: auto;
+  z-index: -1;
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #0007 32%,
+    black 58%,
+    black 91%,
+    transparent
+  );
+}
+.fy-cover > div {
+  width: min(56%, 800px);
+}
+.fy-cover h1 {
+  font-size: clamp(38px, 3.65vw, 71px);
+  font-weight: 640;
+  line-height: 1.16;
+  letter-spacing: -0.045em;
+  color: var(--fg);
+  text-wrap: balance;
+}
+.fy-cover p {
+  color: #eeeaf8;
+  margin-top: 0.72em;
+  font-size: clamp(15px, 1.16vw, 21px);
+  line-height: 1.68;
+}
+.fy-cover .fy-actions {
+  margin-top: clamp(19px, 1.85vw, 32px);
+  gap: 1.25vw;
+}
+.fy-cover .fy-actions a {
+  font-size: clamp(14px, 1.15vw, 21px);
+  padding: 0 1.35em;
+  height: clamp(46px, 3.6vw, 58px);
+  line-height: 1.25;
+  white-space: normal;
+  text-align: center;
+}
+.fy-project a,
+.fy-purpose a,
+.fy-manual nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  min-height: 44px;
+  font-weight: 540;
+}
+.fy-project svg,
+.fy-purpose svg,
+.fy-manual nav svg {
+  width: 1.12em;
+  height: 1.12em;
+}
+.fy-manual {
+  margin-inline: auto;
+  width: min(87%, 1540px);
+  display: grid;
+  grid-template-columns: minmax(154px, 16%) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(28px, 3.8vw, 76px);
+  padding-block: clamp(26px, 2.3vw, 46px) 54px;
+  font-size: clamp(15px, 1.05vw, 18px);
+  line-height: 1.78;
+}
+.fy-manual > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fy-manual nav {
+  position: sticky;
+  top: calc(var(--nav-height) + 28px);
+  display: grid;
+  gap: 3px;
+  padding-left: 1em;
+  border-left: 1px solid var(--line);
+}
+.fy-manual nav svg {
+  color: #a89f9a;
+  flex: none;
+}
+.fy-manual nav a {
+  color: #cdcddc;
+  line-height: 1.45;
+  font-size: 0.94em;
+}
+.fy-manual nav a:focus-visible,
+.fy-manual a:hover,
+.fy-purpose a {
+  color: var(--accent);
+}
+.fy-manual section {
+  scroll-margin-top: calc(var(--nav-height) + 18px);
+}
+.fy-manual section + section,
+.fy-project {
+  margin-top: clamp(32px, 3.3vw, 62px);
+  padding-top: clamp(26px, 2.6vw, 52px);
+  border-top: 1px solid var(--line);
+}
+.fy-manual h2 {
+  margin: 0 0 0.65em;
+  font-size: clamp(25px, 2.05vw, 38px);
+  font-weight: 610;
+  letter-spacing: -0.035em;
+  line-height: 1.25;
+  color: var(--fg);
+}
+.fy-manual p {
+  color: #c7c9d9;
+  text-wrap: pretty;
+}
+.fy-manual iframe {
+  width: 100%;
+  height: 76svh;
+  border: 0;
+  margin-top: 18px;
+}
+.fy-project,
+.fy-section-title,
+.fy-purpose,
+.fy-example > div,
+.fy-lookup {
+  display: flex;
+  gap: 8px 22px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.fy-project {
+  justify-content: start;
+}
+.fy-section-title {
+  justify-content: start;
+  margin-bottom: 14px;
+}
+.fy-section-title h2 {
+  margin: 0;
+}
+.fy-section-title p,
+.fy-doc .fy-api-note,
+.fy-results {
+  font-size: 0.92em;
+  color: var(--muted-foreground);
+}
+.fy-manual [data-slot='tabs-list'] {
+  padding: 0;
+  height: auto;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  border-bottom: 1px solid var(--line);
+}
+.fy-manual [data-slot='tabs-trigger'] {
+  color: #cbcbd9;
+  display: flex;
+  justify-content: start;
+  min-height: 72px;
+  text-align: left;
+  gap: clamp(8px, 0.94vw, 16px);
+  line-height: 1.3;
+  padding: 9px 5px;
+  font-weight: 570;
+  font-size: 1em;
+  border-radius: 0;
+  white-space: normal;
+  text-wrap: balance;
+}
+.fy-manual [data-slot='tabs-trigger'] small {
+  display: block;
+  color: #a8aabb;
+  font-size: 0.8em;
+  margin-top: 4px;
+  font-weight: 400;
+}
+.fy-manual [data-slot='tabs-trigger'] svg {
+  width: 1.28em;
+  height: 1.28em;
+}
+.fy-manual [data-slot='tabs-trigger'][data-active],
+.fy-manual [data-slot='tabs-trigger']:hover {
+  color: var(--accent);
+  background: #ffffff05;
+}
+.fy-manual [data-slot='tabs-trigger']::after {
+  bottom: -1px;
+  background: var(--accent);
+}
+.fy-manual [data-slot='tabs-content'] {
+  font-size: inherit;
+  line-height: 1.65;
+}
+.fy-purpose {
+  font-size: 0.94em;
+  padding-block: 6px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.fy-purpose p {
+  flex: 1 1 62%;
+}
+.fy-purpose a {
+  min-height: 36px;
+}
+.fy-setting,
+.fy-reference > div {
+  display: grid;
+  grid-template-columns: clamp(112px, 10vw, 180px) minmax(0, 1fr);
+  align-items: center;
+  min-height: 48px;
+  gap: 1em;
+  padding-block: 3px;
+  border-bottom: 1px solid var(--line);
+}
+.fy-setting dt,
+.fy-reference dt {
+  color: #c9c7d3;
+  font-size: 0.93em;
+}
+.fy-doc .fy-copy {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  padding: 6px 10px 6px 0;
+  color: var(--ink);
+  white-space: pre-wrap;
+  text-align: left;
+  font-size: 0.94em;
+  border-radius: 4px;
+  gap: 12px;
+}
+.fy-doc .fy-copy:hover,
+.fy-doc .fy-example button:hover {
+  background: #ffffff0b;
+  color: white;
+}
+.fy-doc .fy-copy svg,
+.fy-doc .fy-example svg {
+  color: var(--accent);
+  width: 1.18em;
+  height: 1.18em;
+  flex: none;
+}
+.fy-setting code,
+.fy-reference code,
+.fy-example code,
+.fy-api-note code {
+  font-family: var(--mono);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+.fy-setting b,
+.fy-reference b {
+  color: var(--accent);
+  font: 600 0.9em var(--mono);
+}
+.fy-manual [data-slot='accordion-trigger'] small {
+  margin-left: 1em;
+  color: var(--muted-foreground);
+  font: 400 0.85em var(--mono);
+}
+.fy-example {
+  padding: 12px clamp(12px, 1.5vw, 24px) 18px;
+  background: #12131f;
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+.fy-example > div {
+  color: var(--accent);
+  font-size: 0.91em;
+  flex-wrap: nowrap;
+}
+.fy-example pre {
+  margin: 6px 0;
+  white-space: pre-wrap;
+  color: #eae5dd;
+}
+.fy-reference {
+  margin-block: 14px;
+}
+.fy-reference dd {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr);
+  align-items: baseline;
+  font-size: 0.9em;
+}
+.fy-lookup {
+  margin-top: 20px;
+  gap: 6px 12px;
+}
+.fy-lookup[hidden] {
+  display: none;
+}
+.fy-find {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 12em;
+  max-width: 36em;
+}
+.fy-find svg {
+  width: 18px;
+  color: var(--muted-foreground);
+  left: 14px;
+  position: absolute;
+}
+.fy-find input {
+  padding-left: 43px;
+  height: 44px;
+  color: white;
+  border-color: var(--line);
+  background: #ffffff07;
+}
+.fy-lookup button {
+  font-size: 0.92em;
+  color: var(--accent);
+  min-height: 42px;
+  padding-inline: 8px;
+}
+.fy-lookup button:is(:hover, [aria-expanded='true']) {
+  background: #ffffff0d;
+  color: var(--accent);
+}
+.fy-results {
+  margin-top: 8px;
+}
+.fy-manual [data-slot='accordion-trigger'] {
+  padding-block: 1em;
+  font-size: 1em;
+  line-height: 1.5;
+}
+.fy-manual [data-slot='accordion-content'] {
+  font-size: 0.96em;
+  color: #cbccda;
+}
+.fy-project {
+  color: #b4b5c5;
+  gap: 8px 24px;
+  font-size: 14px;
+}
+.fy-project .fy-source {
+  color: var(--accent);
+  border-bottom: 1px solid currentColor;
+  font-weight: 650;
+  font-size: 1.08em;
+}
+.fy-project .fy-source:hover {
+  color: var(--fg);
+}
+.fy-published {
+  margin-top: 6px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+:host(.fy-published) main.fyguide {
+  --fg: #eeeef7;
+  --accent: #ffca9f;
+  --tint: #1a1924;
+  --muted: #b7b9cc;
+  --line: #ffffff22;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+:host(.fy-published) .fyguide h1 {
+  font-size: 1.32em;
+  line-height: 1.4;
+  font-weight: 570;
+}
+:host(.fy-published) .fyguide .sub {
+  margin-block: 8px 16px;
+}
+:host(.fy-published) .fyguide .primary {
+  padding: 12px 0 12px 18px;
+  background: none;
+  border-left: 2px solid var(--accent);
+  border-radius: 0;
+  gap: 12px;
+}
+:host(.fy-published) .fyguide .primary p {
+  max-width: 78ch;
+}
+:host(.fy-published) .fyguide .start {
+  background: var(--tint);
+  color: var(--accent);
+  padding: 10px 15px;
+  border: 1px solid var(--line);
+}
+:host(.fy-published) .fyguide .head h2 {
+  font-size: 1.16em;
+  font-weight: 580;
+}
+:host(.fy-published) .fyguide details {
+  border-bottom: 1px solid var(--line);
+  scroll-margin-top: calc(var(--nav-height) + 20px);
+}
+:host(.fy-published) .fyguide details[open] {
+  padding-bottom: 16px;
+}
+:host(.fy-published) .fyguide summary {
+  cursor: pointer;
+  color: var(--accent);
+  padding: 15px 4px;
+  list-style: inside disclosure-closed;
+}
+:host(.fy-published) .fyguide details[open] summary {
+  list-style-type: disclosure-open;
+}
+:host(.fy-published) .fyguide summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+:host(.fy-published) .fyguide summary .head {
+  display: inline-flex;
+  width: calc(100% - 2em);
+  margin: 0;
+  color: var(--fg);
+  gap: 4px 16px;
+}
+:host(.fy-published) .fyguide [hidden] {
+  display: none !important;
+}
+:host(.fy-published) .fyguide .row {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.55fr) repeat(
+      2,
+      minmax(0, 0.8fr)
+    );
+  padding-block: 11px;
+}
+:host(.fy-published) .fyguide .labels {
+  background: #ffffff08;
+  padding-block: 8px;
+}
+:host(.fy-published) .fyguide .row > * {
+  min-width: 0;
+}
+:host(.fy-published) .fyguide .row b {
+  font-family: var(--mono);
+  font-weight: 500;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+:host(.fy-published) .fyguide p.note {
+  font-size: 0.94em;
+  line-height: 1.8;
+}
+:host(.fy-published) .fyguide .foot {
+  gap: 12px 24px;
+}
+@media (max-width: 950px) {
+  .fy-manual {
+    grid-template-columns: minmax(0, 1fr);
+    width: 89%;
+    gap: 24px;
+  }
+  .fy-manual nav {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 1.2em;
+    padding: 0;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 14px;
+  }
+  .fy-cover > div {
+    width: 56%;
+  }
+  .fy-cover > img {
+    width: 88%;
+  }
+  .fy-cover .fy-actions a {
+    padding-inline: 10px;
+    min-width: 0;
+    gap: 6px;
+  }
+}
+@media (max-width: 660px) {
+  .fy-cover {
+    align-items: start;
+    padding: min(48vw, 210px) var(--edge) 22px;
+  }
+  .fy-cover > img {
+    top: 0;
+    width: min(151vw, 657px);
+    max-width: none;
+    left: 50%;
+    translate: -75.6% -12%;
+    mask-image:
+      linear-gradient(black 62%, transparent 88%),
+      linear-gradient(90deg, black 90%, transparent);
+    mask-composite: intersect;
+  }
+  .fy-cover > div {
+    width: 100%;
+    text-align: center;
+  }
+  .fy-cover h1 {
+    font-size: clamp(29px, 8.3vw, 44px);
+  }
+  .fy-cover p {
+    font-size: 15px;
+    margin-top: 12px;
+  }
+  .fy-cover .fy-actions a {
+    min-height: 46px;
+    padding: 0 7px;
+    font-size: 13px;
+    max-width: 49%;
+    gap: 5px;
+  }
+  .fy-cover .fy-actions {
+    gap: 6px;
+    justify-content: center;
+  }
+  .fy-manual {
+    padding-top: 0;
+    gap: 18px;
+    width: 91%;
+    font-size: 15px;
+  }
+  .fy-manual nav {
+    gap: 0 8px;
+    justify-content: space-between;
+    font-size: 14px;
+  }
+  .fy-manual nav svg {
+    display: none;
+  }
+  .fy-manual nav a {
+    min-height: 48px;
+  }
+  .fy-section-title {
+    gap: 5px;
+  }
+  .fy-manual [data-slot='tabs-list'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 6px;
+  }
+  .fy-manual [data-slot='tabs-trigger'] {
+    min-height: 62px;
+    font-size: 14px;
+    gap: 6px;
+  }
+  .fy-manual [data-slot='tabs-trigger']::after {
+    height: 1px;
+  }
+  .fy-manual [data-slot='tabs-trigger'] svg {
+    width: 16px;
+    height: 16px;
+  }
+  .fy-purpose {
+    gap: 4px;
+    padding-bottom: 6px;
+  }
+  .fy-purpose p {
+    flex-basis: 100%;
+  }
+  .fy-setting,
+  .fy-reference > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    padding-block: 9px;
+  }
+  .fy-reference dd {
+    grid-template-columns: 3.5em minmax(0, 1fr);
+  }
+  .fy-doc .fy-copy {
+    font-size: 13px;
+    padding-inline: 0 6px;
+  }
+  .fy-manual [data-slot='accordion-trigger'] small {
+    display: block;
+    margin: 4px 0 0;
+    line-height: 1.6;
+  }
+  .fy-lookup {
+    align-items: stretch;
+    gap: 2px;
+  }
+  .fy-lookup button {
+    margin-left: auto;
+  }
+  :host(.fy-published) .fyguide .labels .model {
+    display: block;
+  }
+  :host(.fy-published) .fyguide .row {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px;
+  }
+  :host(.fy-published) .fyguide .primary h2 span {
+    display: block;
+    padding: 4px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fy-doc [data-slot='accordion-content'] {
+    animation: none;
+  }
+}
+
+@media (max-width: 390px) {
+  .fy-manual [data-slot='tabs-trigger'] svg {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fy-doc [data-slot='tabs-content'] {
+    animation: fy-client-in 0.2s ease-out;
+  }
+}
+@keyframes fy-client-in {
+  from {
+    opacity: 0.62;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
