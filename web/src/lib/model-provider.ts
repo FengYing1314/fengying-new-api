@@ -257,3 +257,24 @@ export function resolveModelProvider(modelName: string): ModelProvider | null {
     null
   )
 }
+
+// 只比较同一型号、当前用户可用的分组。自动候选有不同费率时不提示同价。
+export function hasSameMiMoRate(
+  model: string,
+  groups: string[],
+  autoGroups: string[],
+  rate: (group: string) => unknown
+): boolean {
+  const base = rate('MiMo')
+  return (
+    resolveModelProvider(model)?.name === 'MiMo' &&
+    groups.includes('MiMo') &&
+    groups.includes('国模特价') &&
+    autoGroups.includes('MiMo') &&
+    typeof base === 'number' &&
+    Number.isFinite(base) &&
+    base >= 0 &&
+    base === rate('国模特价') &&
+    autoGroups.every((name) => !groups.includes(name) || rate(name) === base)
+  )
+}

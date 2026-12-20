@@ -1,7 +1,7 @@
 # 枫莹 API
 > 2026-12-21 · 基于 [QuantumNous/new-api v1.0.0-rc.53](https://github.com/QuantumNous/new-api/tree/v1.0.0-rc.53) 的独立修改版，依照 [GNU AGPL v3](./LICENSE) 公开。原项目署名及第三方声明见 [NOTICE](./NOTICE) 和 [THIRD-PARTY-LICENSES.md](./THIRD-PARTY-LICENSES.md)。
 
-本版本调整了客户站首页、接入指南、密钥分组选择、固定汇率美元计价、充值流程、支付回调和界面版本展示。源码包括前端、服务端、构建文件和测试。部署时请使用自己的配置、商户信息和域名。开发环境可在本机访问定制页面，生产域名判断见 [opening.ts](./web/src/features/home/fengying/opening.ts)。
+本版本调整了客户站首页、接入指南、密钥分组选择、固定汇率美元计价、美元充值面额和交易记录、支付回调和界面版本展示。源码包括前端、服务端、构建文件和测试。部署时请使用自己的配置、商户信息和域名。开发环境可在本机访问定制页面，生产域名判断见 [opening.ts](./web/src/features/home/fengying/opening.ts)。
 
 以下为上游项目说明。
 

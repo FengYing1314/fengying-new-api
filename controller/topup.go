@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -128,13 +129,29 @@ func GetTopUpInfo(c *gin.Context) {
 	}
 	if rate := operation_setting.CNYTopUpRate(); rate > 0 {
 		data["cny_per_usd"] = rate
-		data["min_topup"] = getMinTopup()
+		data["amount_currency"] = "USD"
+		data["min_topup"] = 1
+		data["amount_options"] = []int{1, 5, 10, 20, 50, 100}
+		// 旧的折扣表和渠道门槛按人民币配置，不能套用到美元档位。
+		data["discount"] = map[int]float64{}
+		if _, ok := data["bepusdt_trade_types"]; ok {
+			data["bepusdt_min_topup"] = 1
+		}
+		methods := slices.Clone(payMethods)
+		for i, method := range methods {
+			if method["type"] == "alipay" {
+				methods[i] = maps.Clone(method)
+				methods[i]["min_topup"] = "1"
+			}
+		}
+		data["pay_methods"] = methods
 	}
 	common.ApiSuccess(c, data)
 }
 
 type EpayRequest struct {
-	CNYPerUSD float64 `json:"cny_per_usd"`
+	AmountCurrency string  `json:"amount_currency"`
+	CNYPerUSD      float64 `json:"cny_per_usd"`
 	// 旧客户端可以省略，钱包提交的确认金额必须与服务端重新计算的金额完全一致。
 	QuotedMoney   *string `json:"quoted_money"`
 	Amount        int64   `json:"amount"`
@@ -142,7 +159,8 @@ type EpayRequest struct {
 }
 
 type AmountRequest struct {
-	Amount int64 `json:"amount"`
+	AmountCurrency string `json:"amount_currency,omitempty"`
+	Amount         int64  `json:"amount"`
 }
 
 func GetEpayClient() *epay.Client {
@@ -199,11 +217,12 @@ func verifyEpayCallback(c *gin.Context) *epay.VerifyRes {
 
 func getPayMoney(amount int64, group string) float64 {
 	dAmount := decimal.NewFromInt(amount)
+	if rate := operation_setting.CNYTopUpRate(); rate > 0 {
+		// 整数美元面额只换算一次。两条通道均以人民币分为订单精度，收币数量由网关锁定。
+		return dAmount.Mul(decimal.NewFromFloat(rate)).Round(2).InexactFloat64()
+	}
 	dPrice := decimal.NewFromFloat(operation_setting.Price)
-	if operation_setting.CNYTopUpRate() > 0 {
-		// 已按整元人民币输入。价格与汇率相等，无需再做一次先除后乘。
-		dPrice = decimal.NewFromInt(1)
-	} else if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens {
+	if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens {
 		dQuotaPerUnit := decimal.NewFromFloat(common.QuotaPerUnit)
 		dAmount = dAmount.Div(dQuotaPerUnit)
 	}
@@ -234,7 +253,7 @@ func getMinTopup() int64 {
 
 func displayMinTopup(minTopup int) int64 {
 	if operation_setting.CNYTopUpRate() > 0 {
-		return int64(max(5, minTopup))
+		return 1
 	}
 	if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens {
 		dMinTopup := decimal.NewFromInt(int64(minTopup))
@@ -337,17 +356,12 @@ func rejectInvalidTopUpQuota(c *gin.Context, userId int, amount int64) bool {
 	return false
 }
 
-// 仅易支付和 BEpusdt 接收人民币整数，其他充值通道继续按原单位校验。
-func rejectOnlineTopUpQuota(c *gin.Context, userID int, amount int64) bool {
-	if operation_setting.CNYTopUpRate() == 0 {
-		return rejectInvalidTopUpQuota(c, userID, amount)
+// 旧页面即使提交相同的数值，也不能把人民币输入误认为美元面额。
+func validTopUpCurrency(currency string) bool {
+	if operation_setting.CNYTopUpRate() > 0 {
+		return currency == "USD" && operation_setting.CNYTopUpReady()
 	}
-	const maximum = common.MaxWalletQuota / operation_setting.QuotaPerCNY
-	if amount > maximum {
-		paymentError(c, common.NewMessage("Top-up amount cannot exceed {{max}}", map[string]any{"max": maximum}))
-		return true
-	}
-	return rejectInvalidCreditedQuota(c, userID, decimal.NewFromInt(amount).Mul(decimal.NewFromInt(operation_setting.QuotaPerCNY)))
+	return currency == ""
 }
 
 // 两条充值通道使用同一套分组价、折扣、展示单位和额度上限。
@@ -363,7 +377,7 @@ func prepareOnlineTopUp(c *gin.Context, provider string) (*model.TopUp, int64) {
 	}
 	// 即使新旧两份报价的实付数字相等，跨切换的页面也必须重新确认到账币种。
 	rate := operation_setting.CNYTopUpRate()
-	if req.CNYPerUSD != rate || !operation_setting.CNYTopUpReady() {
+	if req.CNYPerUSD != rate || !validTopUpCurrency(req.AmountCurrency) {
 		paymentError(c, common.NewMessage("Top-up settings changed. Refresh the page and confirm again."))
 		return nil, 0
 	}
@@ -376,7 +390,7 @@ func prepareOnlineTopUp(c *gin.Context, provider string) (*model.TopUp, int64) {
 		return nil, 0
 	}
 	id := c.GetInt("id")
-	if rejectOnlineTopUpQuota(c, id, req.Amount) {
+	if rejectInvalidTopUpQuota(c, id, req.Amount) {
 		return nil, 0
 	}
 
@@ -404,11 +418,15 @@ func prepareOnlineTopUp(c *gin.Context, provider string) (*model.TopUp, int64) {
 		dQuotaPerUnit := decimal.NewFromFloat(common.QuotaPerUnit)
 		amount = dAmount.Div(dQuotaPerUnit).IntPart()
 	}
+	tradeNo := common.GetUUID()
+	if rate > 0 {
+		tradeNo = model.USDOrderPrefix + tradeNo[len(model.USDOrderPrefix):]
+	}
 	topUp := &model.TopUp{
 		UserId:          id,
 		Amount:          amount,
 		Money:           payMoney,
-		TradeNo:         common.GetUUID(),
+		TradeNo:         tradeNo,
 		PaymentMethod:   req.PaymentMethod,
 		PaymentProvider: provider,
 		CreateTime:      time.Now().Unix(),
@@ -526,10 +544,6 @@ func EpayNotify(c *gin.Context) {
 }
 
 func RequestAmount(c *gin.Context) {
-	if !operation_setting.CNYTopUpReady() {
-		paymentError(c, common.NewMessage("Top-up settings changed. Refresh the page and confirm again."))
-		return
-	}
 	var req AmountRequest
 	err := c.ShouldBindJSON(&req)
 	if err != nil {
@@ -537,12 +551,16 @@ func RequestAmount(c *gin.Context) {
 		return
 	}
 
+	if !validTopUpCurrency(req.AmountCurrency) {
+		paymentError(c, common.NewMessage("Top-up settings changed. Refresh the page and confirm again."))
+		return
+	}
 	if req.Amount < getMinTopup() {
 		paymentError(c, common.NewMessage("Top-up amount cannot be less than {{min}}", map[string]any{"min": getMinTopup()}))
 		return
 	}
 	id := c.GetInt("id")
-	if rejectOnlineTopUpQuota(c, id, req.Amount) {
+	if rejectInvalidTopUpQuota(c, id, req.Amount) {
 		return
 	}
 	group, err := model.GetUserGroup(id, true)
@@ -555,7 +573,28 @@ func RequestAmount(c *gin.Context) {
 		paymentError(c, common.NewMessage("Payment amount is too low"))
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "success", "data": strconv.FormatFloat(payMoney, 'f', 2, 64)})
+	response := gin.H{"message": "success", "data": strconv.FormatFloat(payMoney, 'f', 2, 64)}
+	if req.AmountCurrency == "USD" {
+		response["amount_currency"] = "USD"
+		response["payment_currency"] = "CNY"
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+type topupRecord struct {
+	*model.TopUp
+	AmountCurrency string `json:"amount_currency,omitempty"`
+}
+
+func topupHistory(orders []*model.TopUp) []topupRecord {
+	records := make([]topupRecord, len(orders))
+	for i, order := range orders {
+		records[i].TopUp = order
+		if order.IsUSDOrder() {
+			records[i].AmountCurrency = "USD"
+		}
+	}
+	return records
 }
 
 func GetUserTopUps(c *gin.Context) {
@@ -579,7 +618,7 @@ func GetUserTopUps(c *gin.Context) {
 	}
 
 	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(topups)
+	pageInfo.SetItems(topupHistory(topups))
 	common.ApiSuccess(c, pageInfo)
 }
 
@@ -604,7 +643,7 @@ func GetAllTopUps(c *gin.Context) {
 	}
 
 	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(topups)
+	pageInfo.SetItems(topupHistory(topups))
 	common.ApiSuccess(c, pageInfo)
 }
 

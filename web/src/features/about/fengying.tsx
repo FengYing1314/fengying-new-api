@@ -41,7 +41,9 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Maple, siteName } from '@/features/home/fengying/brand'
 import { guideLinks } from '@/features/home/fengying/opening'
+import { usePricingData } from '@/features/pricing/hooks/use-pricing-data'
 import { isHttpUrl, isLikelyHtml } from '@/lib/content-format'
+import { hasSameMiMoRate, resolveModelProvider } from '@/lib/model-provider'
 import { useAuthStore } from '@/stores/auth-store'
 
 import leaf from './about.webp'
@@ -103,7 +105,7 @@ function GuideContent(props: AboutProps) {
   )
 }
 
-function Questions() {
+function Questions({ sameRate }: { sameRate: boolean }) {
   const { t } = useTranslation()
   const questions = [
     [
@@ -120,9 +122,17 @@ function Questions() {
     ],
     [
       t('Which group should I choose?'),
-      t(
-        'Check the model, price and restrictions for each group. Select a group manually if it is excluded from automatic selection.'
-      ),
+      [
+        t(
+          'Start with auto for everyday use. To save on a specific model, compare rates for its exact ID and select a lower-priced group. A fixed group will not retry elsewhere. If it is unavailable, try a higher-priced alternative.'
+        ),
+        sameRate &&
+          t('For MiMo, choose auto or MiMo. Both cost the same as {{group}}.', {
+            group: '国模特价',
+          }),
+      ]
+        .filter(Boolean)
+        .join(' '),
     ],
     [
       t('Can I keep using my existing key?'),
@@ -154,6 +164,21 @@ function Questions() {
 
 export function FengyingAbout(props: AboutProps) {
   const { t } = useTranslation()
+  const { models, error, autoGroups, groupRatio } = usePricingData()
+  const mimo = models.filter(
+    (model) => resolveModelProvider(model.model_name)?.name === 'MiMo'
+  )
+  const sameRate =
+    !error &&
+    mimo.length > 0 &&
+    mimo.every((model) =>
+      hasSameMiMoRate(
+        model.model_name,
+        model.enable_groups ?? [],
+        autoGroups,
+        (name) => groupRatio[name]
+      )
+    )
   const signedIn = useAuthStore((state) => !!state.auth.user)
   // 只有常见问答位于动态价表之后，需等待价表占位结束再定位。
   const waitForGuide = props.loading && window.location.hash === '#faq'
@@ -234,7 +259,7 @@ export function FengyingAbout(props: AboutProps) {
               </a>
             </nav>
             <div>
-              <Clients />
+              <Clients models={models} error={error} />
               <Reference />
               <section id='groups' tabIndex={-1} aria-labelledby='groups-title'>
                 <h2 id='groups-title'>{t('Groups and pricing')}</h2>
@@ -248,7 +273,7 @@ export function FengyingAbout(props: AboutProps) {
                 </p>
                 <GuideContent {...props} />
               </section>
-              <Questions />
+              <Questions sameRate={sameRate} />
               <div className='fy-project'>
                 <a
                   className='fy-source'

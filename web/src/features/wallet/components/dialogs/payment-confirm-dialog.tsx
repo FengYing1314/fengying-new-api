@@ -58,6 +58,8 @@ interface PaymentConfirmDialogProps {
   discountRate?: number
   usdExchangeRate?: number
   cnyPerUsd?: number
+  usdTopup?: boolean
+  estimatedBalance?: string
 }
 
 export function PaymentConfirmDialog({
@@ -72,6 +74,8 @@ export function PaymentConfirmDialog({
   discountRate = DEFAULT_DISCOUNT_RATE,
   usdExchangeRate = 1,
   cnyPerUsd,
+  usdTopup,
+  estimatedBalance,
 }: PaymentConfirmDialogProps) {
   const { t } = useTranslation()
   const isUsdt = isBepusdtPayment(paymentMethod?.type)
@@ -90,9 +94,10 @@ export function PaymentConfirmDialog({
       ? Math.floor(topupAmount / meta.quotaPerUnit)
       : topupAmount
   const amountOptions = { digitsLarge: 2, digitsSmall: 2, abbreviate: false }
-  const credit = cnyPerUsd
-    ? formatCnyCredit(topupAmount, cnyPerUsd)
-    : formatCurrencyFromUSD(creditedUSD, amountOptions)
+  let credit: string
+  if (usdTopup) credit = `$${formatCurrency(topupAmount)}`
+  else if (cnyPerUsd) credit = formatCnyCredit(topupAmount, cnyPerUsd)
+  else credit = formatCurrencyFromUSD(creditedUSD, amountOptions)
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -143,6 +148,17 @@ export function PaymentConfirmDialog({
               </div>
             )}
           </div>
+
+          {estimatedBalance && (
+            <div className='flex items-center justify-between gap-3 text-sm'>
+              <span className='text-muted-foreground'>
+                {t('Estimated balance after top-up')}
+              </span>
+              <span className='font-medium tabular-nums'>
+                {estimatedBalance}
+              </span>
+            </div>
+          )}
 
           <div className='border-t pt-4'>
             <div className='flex items-center justify-between'>

@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/form'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { getPricing } from '@/features/pricing/api'
+import { isFengyingSite } from '@/lib/fengying'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
@@ -169,6 +170,8 @@ export function ApiKeyGroupPicker(props: GroupPickerProps) {
           <ApiKeyGroupCombobox
             options={options}
             visibleGroups={active?.groups}
+            autoGroups={isFengyingSite() ? props.autoGroups : undefined}
+            vendorModels={active?.models}
             value={props.value}
             onValueChange={props.onValueChange}
             placeholder={t('Follow user group')}

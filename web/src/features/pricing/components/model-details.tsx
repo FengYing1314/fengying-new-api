@@ -57,7 +57,9 @@ import {
 } from '@/features/performance-metrics/lib/format'
 import { PluginIcon } from '@/features/task-plugins/components/plugin-icon'
 import { formatGroupRate } from '@/lib/currency'
+import { isFengyingSite } from '@/lib/fengying'
 import { getLobeIcon } from '@/lib/lobe-icon'
+import { hasSameMiMoRate } from '@/lib/model-provider'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
@@ -937,6 +939,14 @@ function AutoGroupChain(props: { model: PricingModel; autoGroups: string[] }) {
   )
 
   if (autoChain.length === 0) return null
+  const sameRate =
+    isFengyingSite() &&
+    hasSameMiMoRate(
+      props.model.model_name,
+      modelEnableGroups,
+      autoChain,
+      (name) => props.model.group_ratio?.[name]
+    )
 
   return (
     <div className='text-muted-foreground mb-3 flex flex-wrap items-center gap-1 text-xs'>
@@ -950,6 +960,14 @@ function AutoGroupChain(props: { model: PricingModel; autoGroups: string[] }) {
           )}
         </span>
       ))}
+      {sameRate && (
+        <span className='basis-full'>
+          {t(
+            'For MiMo, choose auto or MiMo. Both cost the same as {{group}}.',
+            { group: '国模特价' }
+          )}
+        </span>
+      )}
     </div>
   )
 }

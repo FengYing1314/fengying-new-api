@@ -26,14 +26,15 @@ type PaymentSetting struct {
 
 const CurrentComplianceTermsVersion = "v1"
 
-// 人民币充值沿用历史整数单位。已入账和在途订单的单位不能随支付配置变化。
+// 固定美元账户使用同一套内部整数，旧订单、套餐和邀请额度仍以人民币为面额。
 const (
 	QuotaPerCNY    = 500_000
 	fixedCNYPerUSD = 6.7087
+	FixedUSDQuota  = QuotaPerCNY * fixedCNYPerUSD
 )
 
 func CNYTopUpRate() float64 {
-	if common.QuotaPerUnit == QuotaPerCNY*fixedCNYPerUSD {
+	if common.QuotaPerUnit == FixedUSDQuota {
 		return fixedCNYPerUSD
 	}
 	return 0
@@ -47,7 +48,7 @@ func AccountFaceUnit() float64 {
 	return common.QuotaPerUnit
 }
 
-// CNYTopUpReady 价格或汇率尚未切换时暂停创建人民币订单，保留原单回调。
+// CNYTopUpReady 价格或汇率不一致时暂停新询价与下单，不影响存量订单回调。
 func CNYTopUpReady() bool {
 	rate := CNYTopUpRate()
 	return rate == 0 || (Price == rate && USDExchangeRate == rate && GetQuotaDisplayType() == QuotaDisplayTypeUSD)

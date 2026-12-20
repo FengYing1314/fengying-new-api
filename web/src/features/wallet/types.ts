@@ -34,7 +34,11 @@ export interface ApiResponse<T = unknown> {
  */
 export type TopupInfoResponse = ApiResponse<TopupInfo>
 export type RedemptionResponse = ApiResponse<number>
-export type AmountResponse = ApiResponse<string>
+export type AmountResponse = ApiResponse<string> & {
+  amount_currency?: string
+  payment_currency?: string
+  message_key?: string
+}
 export type PaymentResponse = ApiResponse<Record<string, unknown>> & {
   url?: string
 }
@@ -129,8 +133,9 @@ export interface TopupInfo {
   /** 仅供钱包充值，不参与订阅购买。 */
   bepusdt_trade_types?: string[]
   bepusdt_min_topup?: number
-  /** 启用人民币面额充值时，每美元对应的人民币金额。 */
+  /** 每美元对应的人民币金额。未标记充值币种时保留旧面额。 */
   cny_per_usd?: number
+  amount_currency?: string
   /** Minimum topup amount for online topup */
   min_topup: number
   /** Minimum topup amount for Stripe */
@@ -184,9 +189,7 @@ export interface RedemptionRequest {
 /**
  * Payment request parameters
  */
-export interface PaymentRequest {
-  /** Topup amount */
-  amount: number
+export interface PaymentRequest extends AmountRequest {
   /** Payment method identifier */
   payment_method: string
   /** Confirmed quote in payment currency, used to reject stale quotes. */
@@ -218,6 +221,7 @@ export interface WaffoPancakePaymentRequest {
 export interface AmountRequest {
   /** Topup amount to calculate */
   amount: number
+  amount_currency?: 'USD'
 }
 
 /**
@@ -267,6 +271,7 @@ export interface TopupRecord {
   user_id: number
   /** 原始充值面额，单位由渠道和站点配置决定。 */
   amount: number
+  amount_currency?: string
   /** Payment amount (actual money paid) */
   money: number
   /** Trade/order number */

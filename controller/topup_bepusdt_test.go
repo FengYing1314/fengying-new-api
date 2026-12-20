@@ -242,7 +242,7 @@ func TestBEPusdtCheckoutAndSettlement(t *testing.T) {
 	assert.Equal(t, 7+10*500000, user.Quota)
 }
 
-// 使用同一组用户、订单和网关模拟切换。旧订单仍按提交时的人民币面额结算。
+// 同一用户跨面额切换，旧订单按人民币面额、新订单按美元面额各结算一次。
 func TestCNYTopUpSwitch(t *testing.T) {
 	setupEpayOrders(t)
 	t.Setenv("BEPUSDT_BASE_URL", "https://pay.fy-meow.com")
@@ -257,6 +257,9 @@ func TestCNYTopUpSwitch(t *testing.T) {
 	engine := gin.New()
 	engine.Use(func(c *gin.Context) { c.Set("id", user.Id) })
 	engine.POST("/info", GetTopUpInfo)
+	engine.POST("/history", GetUserTopUps)
+	engine.POST("/all", GetAllTopUps)
+	engine.POST("/complete", AdminCompleteTopUp)
 	engine.POST("/amount", RequestAmount)
 	engine.POST("/alipay", RequestEpay)
 	engine.POST("/usdt.trc20", RequestBEPusdt)
@@ -285,11 +288,16 @@ func TestCNYTopUpSwitch(t *testing.T) {
 		var reply map[string]any
 		switch r.URL.Path {
 		case "/api/v1/order/create-transaction":
-			assert.Equal(t, float64(5), fields["amount"])
+			money := 5.0
+			if len(gateway) > 0 {
+				money = 6.71
+				assert.Regexp(t, "^USD[0-9a-f]{29}$", fields["order_id"])
+			}
+			assert.Equal(t, money, fields["amount"])
 			tradeID := fmt.Sprintf("Usdt%014d", len(gateway)+1)
-			reply = map[string]any{"order_id": fields["order_id"], "trade_id": tradeID, "status": 1, "fiat": "CNY", "trade_type": "usdt.trc20", "amount": "5", "token": "TestWallet", "actual_amount": "0.75", "payment_url": bepusdtOrigin + "/pay/checkout/" + tradeID}
+			reply = map[string]any{"order_id": fields["order_id"], "trade_id": tradeID, "status": 1, "fiat": "CNY", "trade_type": "usdt.trc20", "amount": fmt.Sprint(money), "token": "TestWallet", "actual_amount": "0.75", "payment_url": bepusdtOrigin + "/pay/checkout/" + tradeID}
 			gateway[tradeID] = reply
-			notify := map[string]any{"order_id": fields["order_id"], "trade_id": tradeID, "status": 2, "amount": 5.0, "actual_amount": "0.75", "token": "TestWallet", "block_transaction_id": "Tx" + tradeID}
+			notify := map[string]any{"order_id": fields["order_id"], "trade_id": tradeID, "status": 2, "amount": money, "actual_amount": "0.75", "token": "TestWallet", "block_transaction_id": "Tx" + tradeID}
 			notify["signature"] = bepusdtSignature(notify, "fixture-token")
 			raw, err := common.Marshal(notify)
 			require.NoError(t, err)
@@ -297,7 +305,7 @@ func TestCNYTopUpSwitch(t *testing.T) {
 		case "/api/v1/pay/info":
 			id := fields["trade_id"].(string)
 			reply = maps.Clone(gateway[id])
-			reply["money"], reply["status"], reply["trade_url"] = "5", 2, "https://tronscan.org/#/transaction/Tx"+id
+			reply["money"], reply["status"], reply["trade_url"] = reply["amount"], 2, "https://tronscan.org/#/transaction/Tx"+id
 			delete(reply, "amount")
 		default:
 			t.Fatalf("unexpected path: %s", r.URL.Path)
@@ -305,8 +313,8 @@ func TestCNYTopUpSwitch(t *testing.T) {
 		data, err := common.Marshal(gin.H{"data": reply, "status_code": 200})
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(data))}, err
 	})
-	create := func(method string, amount int, rateField string) {
-		response := post("/"+method, fmt.Sprintf(`{"amount":%d,"payment_method":%q,"quoted_money":"%d.00"%s}`, amount, method, amount, rateField))
+	create := func(method string, amount int, price, rateField string) string {
+		response := post("/"+method, fmt.Sprintf(`{"amount":%d,"payment_method":%q,"quoted_money":%q%s}`, amount, method, price, rateField))
 		var order struct {
 			Message string
 			Data    map[string]string
@@ -314,16 +322,17 @@ func TestCNYTopUpSwitch(t *testing.T) {
 		require.NoError(t, common.Unmarshal([]byte(response), &order))
 		require.Equal(t, "success", order.Message)
 		if method == "alipay" {
-			assert.Equal(t, fmt.Sprintf("%d.00", amount), order.Data["money"])
-			signed := fmt.Sprintf("money=%d&out_trade_no=%s&pid=epay_id&trade_status=TRADE_SUCCESS&type=alipay", amount, order.Data["out_trade_no"])
+			assert.Equal(t, price, order.Data["money"])
+			signed := fmt.Sprintf("money=%s&out_trade_no=%s&pid=epay_id&trade_status=TRADE_SUCCESS&type=alipay", price, order.Data["out_trade_no"])
 			payments = append(payments, signed+"&sign_type=MD5&sign="+epay.MD5String(signed, "test-key"))
 		}
+		return order.Data["out_trade_no"]
 	}
 	assert.NotContains(t, post("/info", ""), "cny_per_usd")
 	for _, amount := range []int{5, 10, 50} {
-		create("alipay", amount, "")
+		create("alipay", amount, fmt.Sprintf("%d.00", amount), "")
 	}
-	create("usdt.trc20", 5, "")
+	create("usdt.trc20", 5, "5.00", "")
 	require.Len(t, payments, 4)
 	common.QuotaPerUnit = 3354350
 	for _, pair := range [][2]float64{{6.7087, 1}, {1, 6.7087}} {
@@ -337,17 +346,55 @@ func TestCNYTopUpSwitch(t *testing.T) {
 	require.NoError(t, model.DB.First(&user, user.Id).Error)
 	require.Equal(t, 7+2500000, user.Quota)
 	operation_setting.Price, operation_setting.USDExchangeRate = 6.7087, 6.7087
-	assert.Contains(t, post("/info", ""), `"cny_per_usd":6.7087`)
-	assert.Contains(t, post("/amount", `{"amount":5}`), `"data":"5.00"`)
-	assert.Contains(t, post("/amount", `{"amount":4}`), `"message":"error"`)
-	const rateField = `,"cny_per_usd":6.7087`
+	// 保留旧配置的人民币起点与折扣，验证美元接口不会复用旧档位或改写后台。
+	operation_setting.MinTopUp = 5
+	operation_setting.PayMethods[0]["min_topup"] = "5"
+	operation_setting.GetPaymentSetting().AmountDiscount = map[int]float64{10: 0.5}
+	info := post("/info", "")
+	for _, field := range []string{`"cny_per_usd":6.7087`, `"amount_currency":"USD"`, `"amount_options":[1,5,10,20,50,100]`, `"bepusdt_min_topup":1`, `"min_topup":1`, `"min_topup":"1"`, `"discount":{}`} {
+		assert.Contains(t, info, field)
+	}
+	assert.Equal(t, "5", operation_setting.PayMethods[0]["min_topup"])
+	assert.Contains(t, post("/amount", `{"amount":5}`), `"message":"error"`)
+	quote := func(amount string) string {
+		return post("/amount", fmt.Sprintf(`{"amount":%s,"amount_currency":"USD"}`, amount))
+	}
+	for face, price := range map[string]string{"1": "6.71", "5": "33.54", "10": "67.09", "20": "134.17", "50": "335.44", "100": "670.87", "7": "46.96"} {
+		assert.JSONEq(t, fmt.Sprintf(`{"message":"success","data":%q,"amount_currency":"USD","payment_currency":"CNY"}`, price), quote(face), face)
+	}
+	for _, bad := range []string{"-1", "0", "1.5", "9223372036854775807"} {
+		assert.Contains(t, quote(bad), `"message":"error"`)
+	}
+	const rateField = `,"cny_per_usd":6.7087,"amount_currency":"USD"`
 	for _, method := range []string{"alipay", "usdt.trc20"} {
-		for _, bad := range []string{"", `,"cny_per_usd":1`} {
-			response := post("/"+method, fmt.Sprintf(`{"payment_method":%q,"amount":5,"quoted_money":"5.00"%s}`, method, bad))
+		for _, bad := range []string{"", `,"cny_per_usd":6.7087`, `,"cny_per_usd":6.7087,"amount_currency":"CNY"`, `,"cny_per_usd":1,"amount_currency":"USD"`} {
+			response := post("/"+method, fmt.Sprintf(`{"payment_method":%q,"amount":1,"quoted_money":"6.71"%s}`, method, bad))
 			assert.Contains(t, response, `"message":"error"`)
 		}
-		assert.Contains(t, post("/"+method, fmt.Sprintf(`{"payment_method":%q,"amount":5,"cny_per_usd":6.7087}`, method)), `"message":"error"`)
-		create(method, 5, rateField)
+		for _, bad := range []string{"", `,"quoted_money":"6.70"`} {
+			assert.Contains(t, post("/"+method, fmt.Sprintf(`{"payment_method":%q,"amount":1%s%s}`, method, rateField, bad)), `"message":"error"`)
+		}
+		create(method, 1, "6.71", rateField)
+	}
+	for _, path := range []string{"/history", "/all"} {
+		var history struct {
+			Data struct {
+				Items []struct {
+					Amount         int64
+					AmountCurrency string `json:"amount_currency"`
+				}
+			}
+		}
+		require.NoError(t, common.Unmarshal([]byte(post(path, "")), &history))
+		require.Len(t, history.Data.Items, 6)
+		for i, item := range history.Data.Items {
+			if i < 2 {
+				assert.EqualValues(t, 1, item.Amount)
+				assert.Equal(t, "USD", item.AmountCurrency)
+			} else {
+				assert.Empty(t, item.AmountCurrency)
+			}
+		}
 	}
 	require.Len(t, payments, 6)
 	expected := 7
@@ -359,15 +406,27 @@ func TestCNYTopUpSwitch(t *testing.T) {
 		for range 2 {
 			require.Equal(t, ack, post(path, notify))
 		}
-		expected += []int{5, 10, 50, 5, 5, 5}[i] * 500000
+		expected += []int{2500000, 5000000, 25000000, 2500000, 3354350, 3354350}[i]
 		require.NoError(t, model.DB.First(&user, user.Id).Error)
 		assert.Equal(t, expected, user.Quota)
 	}
-	assert.InDelta(t, 5/6.7087, 2500000/common.QuotaPerUnit, 1e-15)
-	require.NoError(t, model.DB.Model(&user).Update("quota", common.MaxWalletQuota-2500000).Error)
-	assert.Contains(t, post("/amount", `{"amount":5}`), `"data":"5.00"`)
-	assert.Contains(t, post("/amount", `{"amount":6}`), `"message":"error"`)
-	assert.Contains(t, post("/amount", `{"amount":9223372036854775807}`), `"message":"error"`)
+	legacy := model.TopUp{UserId: user.Id, Amount: 5, TradeNo: common.GetUUID(), Money: 5, Status: common.TopUpStatusPending, PaymentProvider: model.PaymentProviderEpay, PaymentMethod: "alipay"}
+	require.NoError(t, legacy.Insert())
+	newTrade := create("alipay", 5, "33.54", rateField)
+	require.Regexp(t, "^USD[0-9a-f]{29}$", newTrade)
+	for _, number := range []string{legacy.TradeNo, newTrade} {
+		for range 2 {
+			assert.Contains(t, post("/complete", fmt.Sprintf(`{"trade_no":%q}`, number)), `"success":true`)
+		}
+	}
+	require.Equal(t, "success", post("/epay/notify", payments[6]))
+	require.NoError(t, model.DB.First(&user, user.Id).Error)
+	assert.Equal(t, expected+5*500000+5*3354350, user.Quota)
+	require.NoError(t, model.DB.Model(&user).Update("quota", common.MaxWalletQuota-3354350).Error)
+	assert.Contains(t, quote("1"), `"data":"6.71"`)
+	assert.Contains(t, quote("2"), `"message":"error"`)
+	require.NoError(t, model.DB.Model(&user).Update("quota", common.MaxWalletQuota-3354349).Error)
+	assert.Contains(t, quote("1"), `"message":"error"`)
 }
 
 func TestUSDAccountFaceAmounts(t *testing.T) {

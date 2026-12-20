@@ -377,3 +377,35 @@ it('keeps copy actions and the unfiltered catalog available when pricing fails',
     '/pricing'
   )
 })
+
+it('only recommends MiMo as equal-priced while the catalog supports that claim', async () => {
+  const user = openAbout(sample)
+  const pricing = {
+    success: true,
+    vendors: [],
+    group_ratio: { MiMo: 0.08, 国模特价: 0.08, backup: 0.16 },
+    auto_groups: ['MiMo'],
+    data: [
+      {
+        model_name: 'mimo-v2.6-pro',
+        enable_groups: ['MiMo', '国模特价', 'backup'],
+      },
+    ],
+  }
+  await user.click(
+    await screen.findByRole('button', { name: 'Which group should I choose?' })
+  )
+  expect(await screen.findByText(/Start with auto/)).toBeVisible()
+  expect(screen.queryByText(/For MiMo/)).toBeNull()
+  act(() => {
+    client.setQueryData(['pricing'], pricing)
+  })
+  expect(await screen.findByText(/For MiMo, choose auto or MiMo/)).toBeVisible()
+  act(() => {
+    client.setQueryData(['pricing'], {
+      ...pricing,
+      auto_groups: ['MiMo', 'backup'],
+    })
+  })
+  await waitFor(() => expect(screen.queryByText(/For MiMo/)).toBeNull())
+})

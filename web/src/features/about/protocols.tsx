@@ -35,7 +35,7 @@ import {
 } from '@/components/ui/accordion'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { address } from '@/features/home/fengying/access'
-import { usePricingData } from '@/features/pricing/hooks/use-pricing-data'
+import type { usePricingData } from '@/features/pricing/hooks/use-pricing-data'
 
 const origin = new URL(address).origin
 const model = '<MODEL_ID>'
@@ -148,9 +148,11 @@ function Configuration(props: {
   )
 }
 
-export function Clients() {
+export function Clients({
+  models,
+  error,
+}: Pick<ReturnType<typeof usePricingData>, 'models' | 'error'>) {
   const { t } = useTranslation()
-  const { models, error } = usePricingData()
   const protocols = {
     'openai-response': {
       icon: Terminal,

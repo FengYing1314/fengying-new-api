@@ -56,6 +56,7 @@ import {
   getDefaultPaymentType,
   getMinTopupAmount,
   dispatchSelectedPayment,
+  formatCurrency,
   isBepusdtPayment,
 } from './lib'
 import type {
@@ -105,10 +106,12 @@ export function Wallet(props: WalletProps) {
   // 充值配置不可用时，仍可用已确认的账户单位展示余额、套餐和历史。
   const statusRate = getCnyAccountRate(Number(status?.quota_per_unit))
   const cnyPerUsd = topupInfo ? topupInfo.cny_per_usd : statusRate
+  const usdTopup = topupInfo?.amount_currency === 'USD'
   const inconsistent =
     !topupLoading &&
     !statusLoading &&
-    (cnyPerUsd !== statusRate ||
+    ((usdTopup && !cnyPerUsd) ||
+      cnyPerUsd !== statusRate ||
       cnyPerUsd !== getCnyAccountRate(currency.quotaPerUnit))
   const configLoading = topupLoading || statusLoading || inconsistent
   const [statusChecked, setStatusChecked] = useState(false)
@@ -141,7 +144,7 @@ export function Wallet(props: WalletProps) {
     processing,
     calculatePaymentAmount,
     processPayment,
-  } = usePayment(topupInfo?.cny_per_usd)
+  } = usePayment(topupInfo?.cny_per_usd, usdTopup)
   const {
     affiliateLink,
     loading: affiliateLoading,
@@ -206,7 +209,7 @@ export function Wallet(props: WalletProps) {
       initializedUnit.current = null
       return
     }
-    const unit = `${unitsPerUSD}:${cnyPerUsd ?? ''}`
+    const unit = `${unitsPerUSD}:${cnyPerUsd ?? ''}:${usdTopup}`
     if (!topupInfo || initializedUnit.current === unit) return
     initializedUnit.current = unit
     const minimum = getMinTopupAmount(topupInfo)
@@ -217,7 +220,14 @@ export function Wallet(props: WalletProps) {
       minimum,
       getDefaultPaymentType(topupInfo, minimum)
     )
-  }, [topupInfo, unitsPerUSD, cnyPerUsd, configLoading, calculatePaymentAmount])
+  }, [
+    topupInfo,
+    unitsPerUSD,
+    cnyPerUsd,
+    usdTopup,
+    configLoading,
+    calculatePaymentAmount,
+  ])
 
   // 预询只更新价格，用户明确选择支付方式后才能打开确认框。
   const updateTopupAmount = (amount: number, preset: number | null) => {
@@ -250,6 +260,15 @@ export function Wallet(props: WalletProps) {
     !calculating &&
     paymentAmount > 0 &&
     !(belowUsdtMinimum && isBepusdtPayment(pendingPayment?.method.type))
+  const estimatedBalance =
+    usdTopup &&
+    cnyQuote &&
+    canConfirm &&
+    !userLoading &&
+    user &&
+    Number.isSafeInteger(user.quota)
+      ? `$${formatCurrency(user.quota / currency.quotaPerUnit + topupAmount, 4)}`
+      : undefined
   let paymentLoading: string | null = null
   if (pendingPayment && calculating) {
     paymentLoading =
@@ -373,6 +392,7 @@ export function Wallet(props: WalletProps) {
                   topupAmount={topupAmount}
                   onTopupAmountChange={handleTopupAmountChange}
                   paymentAmount={paymentAmount}
+                  estimatedBalance={estimatedBalance}
                   cnyQuote={cnyQuote}
                   belowUsdtMinimum={belowUsdtMinimum}
                   quoteError={quoteError}
@@ -437,6 +457,8 @@ export function Wallet(props: WalletProps) {
         processing={submitting}
         discountRate={topupInfo?.discount?.[topupAmount]}
         cnyPerUsd={cnyQuote ? cnyPerUsd : undefined}
+        usdTopup={usdTopup && cnyQuote}
+        estimatedBalance={estimatedBalance}
         usdExchangeRate={effectiveUsdExchangeRate}
       />
 

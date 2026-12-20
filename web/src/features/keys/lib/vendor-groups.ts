@@ -16,8 +16,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import type { TFunction } from 'i18next'
+
 import type { PricingModel } from '@/features/pricing/types'
-import { resolveModelProvider } from '@/lib/model-provider'
+import { hasSameMiMoRate, resolveModelProvider } from '@/lib/model-provider'
 
 type GroupAccess = {
   groups: string[]
@@ -30,6 +32,7 @@ type Vendor = {
   name: string
   icon?: string
   groups: Set<string>
+  models: Set<string>
 }
 
 const featured = [
@@ -90,9 +93,15 @@ export function buildVendorGroups(access: GroupAccess) {
     const name = provider?.name ?? 'Other'
     let vendor = vendors.get(name)
     if (!vendor) {
-      vendor = { name, icon: provider?.icon, groups: new Set() }
+      vendor = {
+        name,
+        icon: provider?.icon,
+        groups: new Set(),
+        models: new Set(),
+      }
       vendors.set(name, vendor)
     }
+    vendor.models.add(model)
     for (const group of groups) {
       vendor.groups.add(group)
       const names = modelsByGroup.get(group) ?? new Set<string>()
@@ -109,4 +118,82 @@ export function buildVendorGroups(access: GroupAccess) {
     ),
     modelsByGroup,
   }
+}
+
+type GroupChoice = {
+  value: string
+  ratio?: number | string
+  models?: Set<string>
+}
+
+function validRate(rate: unknown): rate is number {
+  return typeof rate === 'number' && Number.isFinite(rate) && rate >= 0
+}
+
+// 只在同一型号内比较，基准是这把密钥的自动顺序中首个支持该型号的分组。
+export function getGroupGuide(
+  t: TFunction,
+  options: GroupChoice[],
+  autoGroups: string[],
+  search: string,
+  vendorModels?: Set<string>
+) {
+  const groups = options.filter(
+    (item) => item.value !== 'auto' && item.models?.size
+  )
+  if (!groups.length) return
+  const byName = new Map(groups.map((item) => [item.value, item]))
+  const order = options.some((item) => item.value === 'auto')
+    ? autoGroups.filter((name) => byName.has(name))
+    : []
+  const labels = new Map<string, string>()
+  if (order.length) {
+    labels.set('auto', t('Everyday use'))
+    for (const { value } of groups) {
+      labels.set(
+        value,
+        order.includes(value) ? t('In Auto') : t('Pick manually')
+      )
+    }
+  }
+  const query = search.trim().toLowerCase()
+  const models =
+    vendorModels ?? new Set(groups.flatMap((item) => [...(item.models ?? [])]))
+  const matches = [...models].filter((id) => id.toLowerCase().includes(query))
+  const exact = matches.find((id) => id.toLowerCase() === query)
+  const targets = exact ? [exact] : matches
+  if (targets.length === 1) {
+    const id = targets[0]
+    const first = order.find((name) => byName.get(name)?.models?.has(id))
+    const base = first && byName.get(first)?.ratio
+    if (first) labels.set(first, t('First in Auto'))
+    if (validRate(base)) {
+      for (const { value, models, ratio } of groups) {
+        if (!models?.has(id) || !validRate(ratio)) continue
+        if (ratio < base) labels.set(value, t('Lower rate'))
+        if (ratio > base) labels.set(value, t('Higher-rate alternative'))
+      }
+    }
+  }
+
+  const sameRate =
+    targets.length > 0 &&
+    targets.every((id) =>
+      hasSameMiMoRate(
+        id,
+        groups
+          .filter((group) => group.models?.has(id))
+          .map((group) => group.value),
+        order,
+        (name) => byName.get(name)?.ratio
+      )
+    )
+  const hint = sameRate
+    ? t('For MiMo, choose auto or MiMo. Both cost the same as {{group}}.', {
+        group: '国模特价',
+      })
+    : t(
+        'Search by model ID to compare rates. A fixed group disables cross-group retries.'
+      )
+  return { labels, hint }
 }

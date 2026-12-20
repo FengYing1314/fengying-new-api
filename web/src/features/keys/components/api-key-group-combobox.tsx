@@ -37,6 +37,7 @@ import {
 import { useMediaQuery } from '@/hooks'
 import { cn } from '@/lib/utils'
 
+import { getGroupGuide } from '../lib/vendor-groups'
 import {
   AUTO_GROUP_FRAME_CLASS_NAME,
   AutoGroupFlowBorder,
@@ -55,6 +56,8 @@ export type ApiKeyGroupOption = {
 type ApiKeyGroupComboboxProps = {
   options: ApiKeyGroupOption[]
   visibleGroups?: Set<string>
+  autoGroups?: string[]
+  vendorModels?: Set<string>
   id?: string
   'aria-describedby'?: string
   'aria-invalid'?: boolean
@@ -66,6 +69,7 @@ type ApiKeyGroupComboboxProps = {
 
 function GroupDetails(props: {
   option?: ApiKeyGroupOption
+  usage?: string
   placeholder?: string
   isAuto: boolean
   shouldReduceMotion: boolean
@@ -74,8 +78,13 @@ function GroupDetails(props: {
   return (
     <span className='flex min-w-0 flex-1 flex-col gap-1 text-start'>
       <span className='[&_[data-slot=badge]]:text-foreground flex flex-wrap items-center justify-between gap-x-2 gap-y-1'>
-        <span className='font-medium wrap-anywhere whitespace-normal'>
-          {option?.label || props.placeholder}
+        <span className='flex min-w-0 flex-wrap items-baseline gap-x-2 wrap-anywhere whitespace-normal'>
+          <span className='font-medium wrap-anywhere whitespace-normal'>
+            {option?.label || props.placeholder}
+          </span>
+          {props.usage && (
+            <span className='text-muted-foreground text-xs'>{props.usage}</span>
+          )}
         </span>
         <GroupRatioBadge
           ratio={option?.ratio}
@@ -103,6 +112,8 @@ function GroupDetails(props: {
 export function ApiKeyGroupCombobox({
   options,
   visibleGroups,
+  autoGroups,
+  vendorModels,
   value,
   onValueChange,
   placeholder,
@@ -115,6 +126,14 @@ export function ApiKeyGroupCombobox({
   const shouldReduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const selectedOption = options.find((option) => option.value === value)
   const isAutoSelected = selectedOption?.value === 'auto'
+
+  const guide = useMemo(
+    () =>
+      open && autoGroups
+        ? getGroupGuide(t, options, autoGroups, searchValue, vendorModels)
+        : undefined,
+    [open, t, options, autoGroups, searchValue, vendorModels]
+  )
 
   const filteredOptions = useMemo(() => {
     const search = searchValue.trim().toLowerCase()
@@ -202,7 +221,7 @@ export function ApiKeyGroupCombobox({
           />
           <CommandList className='max-h-[min(360px,45dvh)]'>
             <CommandEmpty>{t('No group found.')}</CommandEmpty>
-            <CommandGroup>
+            <CommandGroup heading={guide?.hint}>
               {filteredOptions.map((option) => {
                 const isAutoOption = option.value === 'auto'
 
@@ -229,6 +248,7 @@ export function ApiKeyGroupCombobox({
                     )}
                     <GroupDetails
                       option={option}
+                      usage={guide?.labels.get(option.value)}
                       isAuto={isAutoOption}
                       shouldReduceMotion={shouldReduceMotion}
                     />

@@ -146,6 +146,7 @@ async function renderWallet(
     info?: Partial<TopupInfo>
     plan?: boolean
     price?: number
+    quote?: string
     responses?: Record<string, unknown>
   } = {}
 ) {
@@ -189,7 +190,11 @@ async function renderWallet(
     data: { success: responses[url] !== null, data: await responses[url] },
   }))
   const post = vi.spyOn(api, 'post').mockResolvedValue({
-    data: { message: 'success', data: '5.00' },
+    data: {
+      message: 'success',
+      data: options.quote ?? '5.00',
+      ...(options.info?.amount_currency === 'USD' ? usdQuote : {}),
+    },
   })
   render(
     <QueryClientProvider client={client}>
@@ -342,6 +347,15 @@ const usdt = {
 }
 
 const cnyRate = { cny_per_usd: 6.7087 }
+const usdQuote = { amount_currency: 'USD', payment_currency: 'CNY' }
+const usdInfo = {
+  ...cnyRate,
+  ...usdt,
+  amount_currency: 'USD',
+  min_topup: 1,
+  bepusdt_min_topup: 1,
+  amount_options: [1, 5, 10, 20, 50, 100],
+}
 
 function setUsdAccountCurrency() {
   useSystemConfigStore.getState().setConfig({
@@ -352,6 +366,120 @@ function setUsdAccountCurrency() {
     },
   })
 }
+
+it.each([
+  ['Alipay', 'alipay', '/api/user/pay'],
+  ['USDT (TRC20)', 'usdt.trc20', '/api/user/bepusdt/pay'],
+])(
+  'confirms one USD with a ¥6.71 quote and an accurate projected balance via %s',
+  async (name, method, path) => {
+    if (method === 'alipay') setUsdAccountCurrency()
+    else setTokenCurrency()
+    const post = await renderWallet(1, {
+      info: usdInfo,
+      quote: '6.71',
+      responses: {
+        '/api/user/self': { quota: 5_000_000 },
+        '/api/status': { quota_per_unit: 3_354_350, quota_display_type: 'USD' },
+      },
+    })
+    expect(await screen.findByText('$2.4906')).toBeVisible()
+    expect(
+      screen.getByRole('spinbutton', { name: '充值金额 (USD)' })
+    ).toHaveAttribute('min', '1')
+    expect(post).toHaveBeenCalledWith(
+      '/api/user/amount',
+      { amount: 1, amount_currency: 'USD' },
+      expect.anything()
+    )
+    fireEvent.click(screen.getByRole('button', { name }))
+    const dialog = within(await screen.findByRole('alertdialog'))
+    expect(dialog.getByText('$1')).toBeVisible()
+    expect(dialog.getByText('¥6.71')).toBeVisible()
+    expect(dialog.getByText('$2.4906')).toBeVisible()
+    expect(dialog.getByText(name, { ignore: 'title' })).toBeVisible()
+    if (method === 'alipay') {
+      expect(dialog.getByText('实际支付（人民币）')).toBeVisible()
+    } else {
+      expect(dialog.getByText('订单金额（人民币）')).toBeVisible()
+      expect(dialog.getByText(/收银台.*网络.*USDT/)).toBeVisible()
+    }
+    post.mockResolvedValueOnce({ data: { message: 'error' } })
+    fireEvent.click(dialog.getByRole('button', { name: '确认付款' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(post).toHaveBeenLastCalledWith(
+      path,
+      {
+        amount: 1,
+        amount_currency: 'USD',
+        payment_method: method,
+        quoted_money: '6.71',
+        ...cnyRate,
+      },
+      expect.anything()
+    )
+  }
+)
+
+it('blocks a legacy CNY quote for a USD preset and requires a fresh marked quote', async () => {
+  setUsdAccountCurrency()
+  const post = await renderWallet(1, { info: usdInfo, quote: '6.71' })
+  post.mockResolvedValue({ data: { message: 'success', data: '5.00' } })
+  fireEvent.click(screen.getByRole('button', { name: /^\$5\b/ }))
+  await screen.findByText(/Top-up settings changed/)
+  fireEvent.click(screen.getByRole('button', { name: 'Alipay' }))
+  await screen.findByText(/Top-up settings changed/)
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(post.mock.calls.every(([url]) => url === '/api/user/amount')).toBe(
+    true
+  )
+  post.mockResolvedValue({
+    data: { message: 'success', data: '33.54', ...usdQuote },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Alipay' }))
+  expect(
+    within(await screen.findByRole('alertdialog')).getByText('¥33.54')
+  ).toBeVisible()
+})
+
+it('uses the USD presets and whole custom amounts without inferring a missing balance', async () => {
+  setUsdAccountCurrency()
+  const post = await renderWallet(1, { info: usdInfo, quote: '6.71' })
+  const input = screen.getByRole('spinbutton')
+  expect(
+    screen
+      .getAllByRole('button', { name: /^\$/ })
+      .map((button) => button.textContent)
+  ).toEqual([
+    '$1≈ ¥6.71',
+    '$5≈ ¥33.54',
+    '$10≈ ¥67.09',
+    '$20≈ ¥134.17',
+    '$50≈ ¥335.44',
+    '$100≈ ¥670.87',
+  ])
+  fireEvent.change(input, { target: { value: '9.5' } })
+  expect(input).toHaveValue(1)
+  post.mockClear()
+  fireEvent.change(input, { target: { value: '0' } })
+  expect(screen.getByRole('button', { name: /Alipay/ })).toBeDisabled()
+  expect(post).not.toHaveBeenCalled()
+  post.mockResolvedValue({
+    data: { message: 'success', data: '114.05', ...usdQuote },
+  })
+  fireEvent.change(input, { target: { value: '17' } })
+  expect(await screen.findByText('¥114.05')).toBeVisible()
+  expect(screen.queryByText('充值后预计余额')).toBeNull()
+  expect(post).toHaveBeenLastCalledWith(
+    '/api/user/amount',
+    { amount: 17, amount_currency: 'USD' },
+    expect.anything()
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Alipay' }))
+  const dialog = within(await screen.findByRole('alertdialog'))
+  expect(dialog.getByText('$17')).toBeVisible()
+  expect(dialog.queryByText('充值后预计余额')).toBeNull()
+})
 
 it('allows a ¥10 balance subscription with exactly 5,000,000 quota units', async () => {
   setUsdAccountCurrency()
@@ -562,25 +690,35 @@ it('blocks payment and offers a retry when the refreshed status still disagrees'
   expect(screen.getByRole('spinbutton', { name: '自定义金额' })).toHaveValue(5)
 })
 
-it('keeps Stripe in its original currency on a CNY top-up site', async () => {
-  setUsdAccountCurrency()
-  const post = await renderWallet(5, { info: cnyRate })
-  fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '10' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Stripe' }))
-  const dialog = within(await screen.findByRole('alertdialog'))
-  expect(dialog.getByText('$10')).toBeVisible()
-  post.mockResolvedValueOnce({ data: { message: 'error' } })
-  fireEvent.click(dialog.getByRole('button', { name: '确认付款' }))
-  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  expect(post).toHaveBeenLastCalledWith(
-    '/api/user/stripe/pay',
-    {
-      amount: 10,
-      payment_method: 'stripe',
-    },
-    expect.anything()
-  )
-})
+it.each([cnyRate, usdInfo])(
+  'keeps Stripe in its original currency on a CNY gateway (%j)',
+  async (info) => {
+    setUsdAccountCurrency()
+    const post = await renderWallet(info === usdInfo ? 1 : 5, { info })
+    fireEvent.change(screen.getByRole('spinbutton'), {
+      target: { value: '10' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Stripe' }))
+    const dialog = within(await screen.findByRole('alertdialog'))
+    expect(post).toHaveBeenLastCalledWith(
+      '/api/user/stripe/amount',
+      { amount: 10 },
+      expect.anything()
+    )
+    expect(dialog.getByText('$10')).toBeVisible()
+    post.mockResolvedValueOnce({ data: { message: 'error' } })
+    fireEvent.click(dialog.getByRole('button', { name: '确认付款' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(post).toHaveBeenLastCalledWith(
+      '/api/user/stripe/pay',
+      {
+        amount: 10,
+        payment_method: 'stripe',
+      },
+      expect.anything()
+    )
+  }
+)
 
 it.each([undefined, 0, -1, Infinity])(
   'omits an unusable CNY rate (%s) from Epay orders',
@@ -608,18 +746,27 @@ it.each([true, false])(
   'uses the confirmed account unit for subscription balance and history (top-up config failed: %s)',
   async (failed) => {
     setUsdAccountCurrency()
-    const items = ['epay', 'bepusdt', 'stripe', '', ''].map((provider, id) => ({
-      id,
-      trade_no: `order-${id}`,
-      payment_provider: provider,
-      payment_method: ['alipay', 'usdt.trc20', 'stripe', 'alipay', 'alipay'][
-        id
-      ],
-      amount: id === 4 ? 0 : 5,
-      money: 4.8,
-      status: id === 1 ? 'pending' : 'success',
-      create_time: 1700000000,
-    }))
+    const items = ['epay', 'bepusdt', 'stripe', '', '', 'epay', 'bepusdt'].map(
+      (provider, id) => ({
+        id,
+        trade_no: `order-${id}`,
+        payment_provider: provider,
+        payment_method: [
+          'alipay',
+          'usdt.trc20',
+          'stripe',
+          'alipay',
+          'alipay',
+          'alipay',
+          'usdt.erc20',
+        ][id],
+        amount: id === 4 ? 0 : 5,
+        money: 4.8,
+        ...(id >= 5 ? { amount_currency: 'USD', amount: 1, money: 6.71 } : {}),
+        status: id === 1 ? 'pending' : 'success',
+        create_time: 1700000000,
+      })
+    )
     await renderWallet(null, {
       info: cnyRate,
       plan: true,
@@ -643,6 +790,8 @@ it.each([true, false])(
     await history.findByText('order-0')
     expect(history.getAllByText('$0.7453')).toHaveLength(3)
     expect(history.getAllByText('¥4.8')).toHaveLength(3)
+    expect(history.getAllByText('$1')).toHaveLength(2)
+    expect(history.getAllByText('¥6.71')).toHaveLength(2)
     expect(history.getByText('$5')).toBeVisible()
     expect(history.getByText('$0')).toBeVisible()
   }

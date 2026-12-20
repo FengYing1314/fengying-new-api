@@ -54,7 +54,7 @@ import {
   getPaymentMethodName,
   formatTimestamp,
 } from '../../lib/billing'
-import { formatCnyCredit } from '../../lib/format'
+import { formatCnyCredit, formatCurrency } from '../../lib/format'
 
 interface BillingHistoryDialogProps {
   open: boolean
@@ -199,12 +199,12 @@ export function BillingHistoryDialog({
                     record.payment_provider === 'epay' ||
                     (!record.payment_provider &&
                       record.payment_method === 'alipay')
-                  const rate =
-                    record.amount > 0 && (isUsdt || isEpay)
-                      ? cnyPerUsd
-                      : undefined
+                  const online = record.amount > 0 && (isUsdt || isEpay)
+                  const usdTopup = online && record.amount_currency === 'USD'
+                  const rate = online && !usdTopup ? cnyPerUsd : undefined
+                  const cnyOrder = isUsdt || usdTopup || !!rate
                   let amountLabel = t('Amount')
-                  if (rate) {
+                  if (rate || usdTopup) {
                     amountLabel =
                       record.status === 'success'
                         ? t('Site credit')
@@ -270,23 +270,23 @@ export function BillingHistoryDialog({
                             {amountLabel}
                           </Label>
                           <div className='text-sm font-semibold'>
-                            {rate
-                              ? formatCnyCredit(record.amount, rate)
-                              : formatCurrencyFromUSD(record.amount, {
-                                  digitsLarge: 2,
-                                  digitsSmall: 2,
-                                  abbreviate: false,
-                                })}
+                            {usdTopup && `$${formatCurrency(record.amount)}`}
+                            {!usdTopup &&
+                              (rate
+                                ? formatCnyCredit(record.amount, rate)
+                                : formatCurrencyFromUSD(record.amount, {
+                                    digitsLarge: 2,
+                                    digitsSmall: 2,
+                                    abbreviate: false,
+                                  }))}
                           </div>
                         </div>
                         <div className='space-y-1'>
                           <Label className='text-muted-foreground text-xs'>
-                            {isUsdt || rate
-                              ? t('Order amount (CNY)')
-                              : t('Payment')}
+                            {cnyOrder ? t('Order amount (CNY)') : t('Payment')}
                           </Label>
                           <div className='text-sm font-semibold text-red-600'>
-                            {(isUsdt || rate) && '¥'}
+                            {cnyOrder && '¥'}
                             {formatNumber(record.money)}
                           </div>
                         </div>

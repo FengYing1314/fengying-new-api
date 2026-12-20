@@ -6,6 +6,7 @@ import (
 	"maps"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
@@ -190,10 +191,25 @@ func (topUp *TopUp) MatchesPaidMoney(paid string) bool {
 	return epayAmountMatches(topUp.Money, paid)
 }
 
-// 原人民币账户与美元账户的每元整数额度相同。存量订单的 Amount 不按新美元单位放大。
+// 旧易支付和 BEpusdt 订单的本站编号是 32 位十六进制。新单保留原长度，用非十六进制前缀固定面额。
+// BEpusdt 的网关交易号、地址与数量校验摘要仍拼在本站编号后面。
+const USDOrderPrefix = "USD"
+
+var usdOrderID = regexp.MustCompile("^" + USDOrderPrefix + "[0-9a-f]{29}$")
+
+func (topUp *TopUp) IsUSDOrder() bool {
+	if topUp.PaymentProvider != PaymentProviderEpay && topUp.PaymentProvider != PaymentProviderBEPusdt {
+		return false
+	}
+	orderID, _, _ := strings.Cut(topUp.TradeNo, ".")
+	return usdOrderID.MatchString(orderID)
+}
+
 func (topUp *TopUp) creditedAmountQuota() (int, error) {
 	unit := common.QuotaPerUnit
-	if topUp.PaymentProvider == PaymentProviderEpay ||
+	if topUp.IsUSDOrder() {
+		unit = operation_setting.FixedUSDQuota
+	} else if topUp.PaymentProvider == PaymentProviderEpay ||
 		topUp.PaymentProvider == PaymentProviderBEPusdt || (topUp.PaymentProvider == "" && topUp.PaymentMethod == "alipay") {
 		unit = operation_setting.AccountFaceUnit()
 	}
@@ -564,7 +580,10 @@ func ManualCompleteTopUp(tradeNo string, callerIp string) error {
 		return err
 	}
 
-	// 事务外记录日志，避免阻塞
+	// 重复补单没有新的额度变动，避免重复记录。
+	if quotaToAdd == 0 {
+		return nil
+	}
 	syncCreditUserQuotaCache(userId, quotaToAdd, common.LogText("manual topup"))
 	RecordTopupLog(userId, common.NewMessage("Administrator completed the order, amount added: {{quota}}, payment amount: {{amount}}", map[string]any{"quota": logger.FormatQuota(quotaToAdd), "amount": fmt.Sprintf("%f", payMoney)}), callerIp, paymentMethod, "admin")
 	return nil

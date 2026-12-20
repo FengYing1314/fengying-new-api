@@ -17,7 +17,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createInstance } from 'i18next'
 import { useForm } from 'react-hook-form'
@@ -48,7 +54,11 @@ const pricing = [
   { model_name: 'unknown', enable_groups: ['shared'] },
 ]
 
-function Harness() {
+function Harness(props: {
+  groups?: { value: string; label: string; ratio?: number | string }[]
+  models?: string[]
+  autoGroups?: string[]
+}) {
   const form = useForm({ defaultValues: { group: 'primary' } })
   return (
     <QueryClientProvider client={client}>
@@ -61,9 +71,9 @@ function Harness() {
               <ApiKeyGroupPicker
                 open
                 loading={false}
-                options={options}
-                models={pricing.map((item) => item.model_name)}
-                autoGroups={[]}
+                options={props.groups ?? options}
+                models={props.models ?? pricing.map((item) => item.model_name)}
+                autoGroups={props.autoGroups ?? []}
                 value={field.value}
                 onValueChange={field.onChange}
               />
@@ -83,8 +93,90 @@ beforeEach(() => {
 afterEach(() => {
   client.clear()
   onInternalError.mockClear()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
+
+const groups = [
+  { value: 'auto', label: 'auto', ratio: 'auto' },
+  { value: 'primary', label: 'Primary', ratio: 0.1 },
+  { value: 'backup', label: 'Backup', ratio: 0.3 },
+  { value: 'MiMo', label: 'MiMo', ratio: 0.05 },
+  { value: '国模特价', label: '国模特价', ratio: 0.05 },
+]
+const catalog = [
+  {
+    model_name: 'deepseek-v4',
+    enable_groups: ['backup', 'primary', '国模特价'],
+  },
+  { model_name: 'deepseek-v4-fast', enable_groups: ['backup'] },
+  {
+    model_name: 'mimo-v2.6-pro',
+    enable_groups: ['MiMo', '国模特价', 'backup'],
+  },
+]
+
+async function renderGroups(autoGroups: string[], available = groups) {
+  vi.mocked(api.get).mockResolvedValue({
+    data: { success: true, data: catalog },
+  })
+  render(
+    <Harness
+      groups={available}
+      models={catalog.map((entry) => entry.model_name)}
+      autoGroups={autoGroups}
+    />
+  )
+  return screen.findByRole('button', { name: 'MiMo' })
+}
+
+test('compares a single model against the effective Auto order without selecting or reordering groups', async () => {
+  vi.stubGlobal('location', new URL('https://api.fy-meow.com/'))
+  await renderGroups(['MiMo', 'primary'])
+  fireEvent.click(screen.getByRole('combobox', { name: 'Group' }))
+  await waitFor(() => expect(screen.getByText('Everyday use')).toBeVisible())
+  const input = screen.getByPlaceholderText('Search...')
+  fireEvent.input(input, { target: { value: 'deepseek' } })
+  expect(screen.queryByText('Lower rate')).toBeNull()
+  fireEvent.input(input, { target: { value: 'deepseek-v4' } })
+  const choices = screen.getAllByRole('option')
+  expect(choices).toHaveLength(4)
+  expect(choices[1]).toHaveTextContent('First in Auto')
+  expect(choices[2]).toHaveTextContent('Higher-rate alternative')
+  expect(choices[3]).toHaveTextContent('Lower rate')
+  expect(screen.getByRole('combobox', { name: 'Group' })).toHaveTextContent(
+    'Primary'
+  )
+  expect(api.get).toHaveBeenCalledTimes(1)
+})
+
+test.each([
+  ['api.fengying.xin', ['MiMo'], 0.05, true],
+  ['api.fy-meow.com', ['primary'], 0.05, false],
+  ['api.fy-meow.com', ['MiMo', 'backup'], 0.05, false],
+  ['api.fengying.xin', ['MiMo'], 0.06, false],
+  ['example.org', ['MiMo'], 0.05, false],
+] as const)(
+  'MiMo guidance on %s with Auto %j and rate %s requires matching access and rates',
+  async (host, order, rate, show) => {
+    vi.stubGlobal('location', new URL(`https://${host}/`))
+    const vendor = await renderGroups(
+      [...order],
+      groups.map((group) =>
+        group.value === 'MiMo' ? { ...group, ratio: rate } : group
+      )
+    )
+    fireEvent.click(vendor)
+    fireEvent.click(screen.getByRole('combobox', { name: 'Group' }))
+    expect(screen.getByRole('option', { name: /国模特价/ })).toBeInTheDocument()
+    expect(Boolean(screen.queryByText(/For MiMo, choose auto or MiMo/))).toBe(
+      show
+    )
+    if (host === 'example.org') {
+      expect(screen.queryByText('Everyday use')).toBeNull()
+    }
+  }
+)
 
 describe('Key group picker', () => {
   test('keeps group choices usable when the optional model catalog returns HTTP 500', async () => {

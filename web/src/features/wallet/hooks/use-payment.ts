@@ -66,7 +66,8 @@ const defaultPaymentAmountCalculators: PaymentAmountCalculators = {
 export async function requestPaymentAmount(
   topupAmount: number,
   paymentType: string,
-  calculators: PaymentAmountCalculators = defaultPaymentAmountCalculators
+  calculators: PaymentAmountCalculators = defaultPaymentAmountCalculators,
+  usdTopup = false
 ): Promise<{ amount: number; error?: AmountResponse; regular?: boolean }> {
   let calculator = calculators.regular
   if (isStripePayment(paymentType)) {
@@ -77,7 +78,14 @@ export async function requestPaymentAmount(
     calculator = calculators.waffoPancake
   }
 
-  const response = await calculator({ amount: topupAmount })
+  const request: AmountRequest = { amount: topupAmount }
+  if (usdTopup) {
+    if (!Number.isSafeInteger(topupAmount) || topupAmount < 1) {
+      return { amount: 0 }
+    }
+    if (calculator === calculators.regular) request.amount_currency = 'USD'
+  }
+  const response = await calculator(request)
   if (
     !isApiSuccess(response) ||
     typeof response.data !== 'string' ||
@@ -85,13 +93,26 @@ export async function requestPaymentAmount(
   ) {
     return { amount: 0, error: response }
   }
+  // 旧服务端会忽略美元请求字段，并返回人民币面额的报价。
+  if (
+    request.amount_currency === 'USD' &&
+    (response.amount_currency !== 'USD' || response.payment_currency !== 'CNY')
+  ) {
+    return {
+      amount: 0,
+      error: {
+        message_key:
+          'Top-up settings changed. Refresh the page and confirm again.',
+      },
+    }
+  }
   const amount = Number(response.data)
   return Number.isFinite(amount) && amount > 0
     ? { amount, regular: calculator === calculators.regular }
     : { amount: 0, error: {} }
 }
 
-export function usePayment(cnyPerUsd?: number) {
+export function usePayment(cnyPerUsd?: number, usdTopup = false) {
   const [amount, setAmount] = useState<number>(0)
   const [cnyQuote, setCnyQuote] = useState(false)
   const [quoteError, setQuoteError] = useState<AmountResponse>()
@@ -107,7 +128,12 @@ export function usePayment(cnyPerUsd?: number) {
       setAmount(0)
       setQuoteError(undefined)
       try {
-        const quote = await requestPaymentAmount(topupAmount, paymentType)
+        const quote = await requestPaymentAmount(
+          topupAmount,
+          paymentType,
+          defaultPaymentAmountCalculators,
+          usdTopup
+        )
         if (requestId !== calculationRequestRef.current) return 0
         setAmount(quote.amount)
         setCnyQuote(quote.regular === true)
@@ -123,7 +149,7 @@ export function usePayment(cnyPerUsd?: number) {
         }
       }
     },
-    []
+    [usdTopup]
   )
 
   // Process payment
@@ -131,7 +157,10 @@ export function usePayment(cnyPerUsd?: number) {
     async (topupAmount: number, paymentType: string, quotedMoney?: string) => {
       try {
         setProcessing(true)
-        const rate = cnyPerUsd ? { cny_per_usd: cnyPerUsd } : {}
+        const quoteUnits = {
+          ...(cnyPerUsd ? { cny_per_usd: cnyPerUsd } : {}),
+          ...(usdTopup ? { amount_currency: 'USD' as const } : {}),
+        }
 
         if (isBepusdtPayment(paymentType)) {
           if (
@@ -148,7 +177,7 @@ export function usePayment(cnyPerUsd?: number) {
             amount: topupAmount,
             payment_method: paymentType,
             quoted_money: quotedMoney,
-            ...rate,
+            ...quoteUnits,
           })
           if (order.message !== 'success' || order.success === false) {
             handleServerError(order, i18next.t('Payment request failed'))
@@ -180,7 +209,7 @@ export function usePayment(cnyPerUsd?: number) {
               amount,
               payment_method: paymentType,
               ...(quotedMoney ? { quoted_money: quotedMoney } : {}),
-              ...rate,
+              ...quoteUnits,
             })
 
         if (!isApiSuccess(response)) {
@@ -213,7 +242,7 @@ export function usePayment(cnyPerUsd?: number) {
         setProcessing(false)
       }
     },
-    [cnyPerUsd]
+    [cnyPerUsd, usdTopup]
   )
 
   return {

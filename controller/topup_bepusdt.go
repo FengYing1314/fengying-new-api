@@ -30,7 +30,7 @@ var (
 		Timeout:       4 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	bepusdtOrderID  = regexp.MustCompile("^[0-9a-f]{32}$")
+	bepusdtOrderID  = regexp.MustCompile("^([0-9a-f]{3}|" + model.USDOrderPrefix + ")[0-9a-f]{29}$")
 	bepusdtTradeID  = regexp.MustCompile("^[a-zA-Z0-9]{18}$")
 	bepusdtChainID  = regexp.MustCompile("^[a-zA-Z0-9]{1,128}$")
 	bepusdtQuantity = regexp.MustCompile("^[0-9]{1,16}([.][0-9]{1,18})?$")
