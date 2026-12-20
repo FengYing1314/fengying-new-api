@@ -23,9 +23,9 @@ import { assert, expect, test } from 'vitest'
 
 import { GroupRatioVisualEditor } from '../group-ratio-visual-editor'
 
-function PricingFixture() {
+function PricingFixture({ initial = 1 }: { initial?: number }) {
   const [settings, setSettings] = useState<Record<string, string>>({
-    GroupRatio: '{"default":1}',
+    GroupRatio: JSON.stringify({ default: initial }),
     TopupGroupRatio: '{}',
     UserUsableGroups: '{}',
   })
@@ -87,3 +87,18 @@ test.each([
     expect(input.validity.rangeUnderflow).toBe(true)
   }
 )
+
+test('editing the top-up multiplier preserves the exact billing ratio', () => {
+  const exact = 0.058 / 6.7087
+  render(<PricingFixture initial={exact} />)
+  const row = screen.getByDisplayValue('default').closest('tr')
+  assert(row)
+  const [rate, topup] = within(row).getAllByRole('spinbutton')
+  expect(rate).toHaveValue(exact)
+  fireEvent.change(topup, { target: { value: '0.3' } })
+  const saved = JSON.parse(
+    screen.getByRole('status', { name: 'Saved ratios' }).textContent ?? '{}'
+  )
+  expect(JSON.parse(saved.GroupRatio)).toEqual({ default: exact })
+  expect(rate).toHaveValue(exact)
+})

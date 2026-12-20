@@ -91,7 +91,7 @@ afterEach(() => {
 
 describe('model cards', () => {
   it.each(['api.fengying.xin', 'api.fy-meow.com'])(
-    'displays rounded percentages but charges the precise group rate on %s',
+    'displays rounded multipliers but prices with the precise group rate on %s',
     (host) => {
       vi.stubGlobal('location', new URL(`https://${host}/pricing`))
       useSystemConfigStore.getState().setConfig({
@@ -113,7 +113,7 @@ describe('model cards', () => {
           <ModelCard model={model} onClick={vi.fn()} tokenUnit='K' />
         </>
       )
-      expect(screen.getByText('0.865%')).toBeVisible()
+      expect(screen.getByText('≈0.009×')).toBeVisible()
       expect(screen.getByText('Input').parentElement).toHaveTextContent(
         '$0.000000086455'
       )
@@ -128,7 +128,7 @@ describe('model cards', () => {
           />
         </>
       )
-      expect(screen.getByText('10%')).toBeVisible()
+      expect(screen.getByText('0.1×')).toBeVisible()
       expect(screen.getByText('Input').parentElement).toHaveTextContent(
         '$0.001'
       )

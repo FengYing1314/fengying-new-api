@@ -4152,6 +4152,7 @@
     "Multiplier for prompt tokens.": "提示令牌的倍數。",
     "Multipliers for recharge pricing based on user groups.": "基於用戶分組的儲值定價倍率。",
     "Multiply by exchange rate (× {{rate}})": "乘以匯率（× {{rate}}）",
+    "Multiply the USD base price by the group multiplier. Automatic routing uses the exact multiplier of the group that handles the request.": "美元基價乘以群組倍率，即為該組單價。自動選組按實際使用群組的完整倍率計費。",
     "Multiply the USD base price by the group percentage. Automatic routing bills the group used.": "美元基價乘以群組百分比，即為該組單價。自動選組按實際使用的群組計費。",
     "Must be a valid URL": "必須是有效的 URL",
     "Must be at least 8 characters": "必須至少 8 個字元",

@@ -265,7 +265,7 @@ export function FengyingAbout(props: AboutProps) {
                 <h2 id='groups-title'>{t('Groups and pricing')}</h2>
                 <p>
                   {t(
-                    'Multiply the USD base price by the group percentage. Automatic routing bills the group used.'
+                    'Multiply the USD base price by the group multiplier. Automatic routing uses the exact multiplier of the group that handles the request.'
                   )}{' '}
                   <Link to='/pricing' className='underline underline-offset-4'>
                     {t('Model Square')}

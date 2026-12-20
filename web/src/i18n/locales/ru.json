@@ -4152,6 +4152,7 @@
     "Multiplier for prompt tokens.": "Множитель для токенов промпта.",
     "Multipliers for recharge pricing based on user groups.": "Множители для ценообразования пополнения на основе групп пользователей.",
     "Multiply by exchange rate (× {{rate}})": "Умножить на курс (× {{rate}})",
+    "Multiply the USD base price by the group multiplier. Automatic routing uses the exact multiplier of the group that handles the request.": "Умножьте базовую цену в USD на коэффициент группы. При автовыборе применяется точный коэффициент группы, обработавшей запрос.",
     "Multiply the USD base price by the group percentage. Automatic routing bills the group used.": "Умножьте базовую цену в USD на процент группы. При автовыборе действует тариф фактической группы.",
     "Must be a valid URL": "Должен быть действительный URL",
     "Must be at least 8 characters": "Должно быть не менее 8 символов",

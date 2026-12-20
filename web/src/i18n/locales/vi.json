@@ -4152,6 +4152,7 @@
     "Multiplier for prompt tokens.": "Hệ số nhân cho token nhắc lệnh.",
     "Multipliers for recharge pricing based on user groups.": "Hệ số nhân cho việc định giá nạp tiền dựa trên nhóm người dùng.",
     "Multiply by exchange rate (× {{rate}})": "Nhân với tỷ giá (× {{rate}})",
+    "Multiply the USD base price by the group multiplier. Automatic routing uses the exact multiplier of the group that handles the request.": "Nhân giá gốc USD với hệ số của nhóm. Khi chọn tự động, phí được tính theo hệ số chính xác của nhóm xử lý yêu cầu.",
     "Multiply the USD base price by the group percentage. Automatic routing bills the group used.": "Đơn giá bằng giá gốc USD nhân với tỷ lệ của nhóm. Khi chọn tự động, phí tính theo nhóm thực tế được dùng.",
     "Must be a valid URL": "Phải là URL hợp lệ",
     "Must be at least 8 characters": "Phải có ít nhất 8 ký tự",

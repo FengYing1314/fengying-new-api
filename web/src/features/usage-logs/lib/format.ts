@@ -28,6 +28,7 @@ import {
   getCachePriceLabels,
   getTierCachePricingMode,
 } from '@/features/pricing/lib/cache-pricing'
+import { formatGroupRate } from '@/lib/currency'
 import { translateServerText } from '@/lib/server-error-message'
 
 import type { UsageLog } from '../data/schema'
@@ -584,8 +585,28 @@ export function renderLogContent(
   t: (key: string, opts?: Record<string, unknown>) => string
 ): string | null {
   const parts = other?.content_parts
-  if (!Array.isArray(parts) || parts.length === 0) return null
-  return parts.map((part) => t(part.key, part.params)).join(', ')
+  if (!other || !Array.isArray(parts) || parts.length === 0) return null
+  return parts
+    .map((part) => {
+      const raw = part.params?.group_ratio
+      if (typeof raw !== 'string' && typeof raw !== 'number') {
+        return t(part.key, part.params)
+      }
+      // 旧日志的模板参数可能是百分数字符串。优先取本次请求的原始倍率，保留其余统计字段。
+      const text = String(raw).trim()
+      const fallback = text.endsWith('%')
+        ? Number(text.slice(0, -1)) / 100
+        : Number(text)
+      const rate =
+        other.user_group_ratio != null && other.user_group_ratio >= 0
+          ? other.user_group_ratio
+          : (other.group_ratio ?? fallback)
+      return t(part.key, {
+        ...part.params,
+        group_ratio: formatGroupRate(rate, String(raw)),
+      })
+    })
+    .join(', ')
 }
 
 /**

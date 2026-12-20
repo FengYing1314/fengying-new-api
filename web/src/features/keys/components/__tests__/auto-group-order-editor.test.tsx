@@ -17,7 +17,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { fireEvent, render, within } from '@testing-library/react'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
+
+import { useSystemConfigStore } from '@/stores/system-config-store'
 
 const { useState } = await import('react')
 const { createInstance } = await import('i18next')
@@ -154,6 +156,50 @@ function getCommandItem(label: string): HTMLElement {
 }
 
 describe('Auto group order editor', () => {
+  test.each(['api.fengying.xin', 'api.fy-meow.com'])(
+    'shows exact and approximate billing multipliers in Auto on %s',
+    (host) => {
+      vi.stubGlobal('location', new URL(`https://${host}/keys`))
+      const { config, setConfig } = useSystemConfigStore.getState()
+      setConfig({ currency: { ...config.currency, quotaPerUnit: 3354350 } })
+      try {
+        const options = [
+          0.058 / 6.7087,
+          0.05366,
+          0.00671,
+          0.3,
+          0.08,
+          0.00001,
+          0,
+        ].map((ratio, i) => ({
+          value: String(i),
+          label: `group-${i}`,
+          desc: '',
+          ratio,
+        }))
+        const { container } = render(
+          <InheritanceHarness globalOptions={options} />
+        )
+        const rates = [
+          ...container.querySelectorAll(
+            '[data-slot="global-auto-order"] [data-slot="badge"]'
+          ),
+        ].map((badge) => badge.textContent)
+        expect(rates).toEqual([
+          '≈0.009×',
+          '≈0.054×',
+          '≈0.007×',
+          '0.3×',
+          '0.08×',
+          '<0.001×',
+          '0×',
+        ])
+      } finally {
+        setConfig(config)
+        vi.unstubAllGlobals()
+      }
+    }
+  )
   test('enforces the limit and exposes accessible reorder controls', () => {
     const { container } = render(<Harness />)
 

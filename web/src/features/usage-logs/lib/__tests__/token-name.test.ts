@@ -17,9 +17,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { createInstance } from 'i18next'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 
-import { logTokenName } from '../format'
+import { useSystemConfigStore } from '@/stores/system-config-store'
+
+import { logTokenName, renderLogContent } from '../format'
 
 describe('usage log token name', () => {
   test('translates the name the gateway wrote when the log has no token', async () => {
@@ -45,4 +47,28 @@ describe('usage log token name', () => {
       logTokenName({ token_id: 7, token_name: 'Model test' }, i18n.t)
     ).toBe('Model test')
   })
+})
+
+test('renders historical group charges from full precision without changing percentages for other metrics', ({
+  onTestFinished,
+}) => {
+  vi.stubGlobal('location', new URL('https://api.fy-meow.com/usage-logs'))
+  const { config, setConfig } = useSystemConfigStore.getState()
+  setConfig({ currency: { ...config.currency, quotaPerUnit: 3354350 } })
+  onTestFinished(() => {
+    setConfig(config)
+    vi.unstubAllGlobals()
+  })
+  const other = {
+    content_parts: [
+      { key: 'rate', params: { group_ratio: '0.865%', share: '40%' } },
+    ],
+  }
+  const text = (_key: string, params?: Record<string, unknown>) =>
+    `${params?.group_ratio}, ${params?.share}`
+  expect(renderLogContent(other, text)).toBe('≈0.009×, 40%')
+  expect(renderLogContent({ ...other, group_ratio: 0.08 }, text)).toBe(
+    '0.08×, 40%'
+  )
+  expect(other.content_parts[0].params.group_ratio).toBe('0.865%')
 })

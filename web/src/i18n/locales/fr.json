@@ -4152,6 +4152,7 @@
     "Multiplier for prompt tokens.": "Multiplicateur pour les tokens de prompt.",
     "Multipliers for recharge pricing based on user groups.": "Multiplicateurs pour la tarification de recharge basés sur les groupes d'utilisateurs.",
     "Multiply by exchange rate (× {{rate}})": "Multiplier par le taux (× {{rate}})",
+    "Multiply the USD base price by the group multiplier. Automatic routing uses the exact multiplier of the group that handles the request.": "Multipliez le prix de base en USD par le coefficient du groupe. En mode automatique, le coefficient exact du groupe utilisé s’applique.",
     "Multiply the USD base price by the group percentage. Automatic routing bills the group used.": "Multipliez le prix de base en USD par le pourcentage du groupe. En mode automatique, le tarif du groupe utilisé s’applique.",
     "Must be a valid URL": "Doit être une URL valide",
     "Must be at least 8 characters": "Doit contenir au moins 8 caractères",

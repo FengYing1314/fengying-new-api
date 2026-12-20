@@ -4152,6 +4152,7 @@
     "Multiplier for prompt tokens.": "プロンプトトークンの乗数。",
     "Multipliers for recharge pricing based on user groups.": "ユーザーグループに基づいたリチャージ価格設定の乗数。",
     "Multiply by exchange rate (× {{rate}})": "為替レートを掛ける（× {{rate}}）",
+    "Multiply the USD base price by the group multiplier. Automatic routing uses the exact multiplier of the group that handles the request.": "米ドル建ての基本単価にグループの倍率を掛けます。自動選択時は、実際に利用したグループの丸め前の倍率で計算します。",
     "Multiply the USD base price by the group percentage. Automatic routing bills the group used.": "米ドル建ての基本単価にグループの割合を掛けた金額が単価です。自動選択では実際に使われたグループの料金が適用されます。",
     "Must be a valid URL": "有効な URL を入力してください",
     "Must be at least 8 characters": "8文字以上である必要があります",

@@ -100,17 +100,17 @@ function isFixedUSDAccount() {
   )
 }
 
-// 站内比例一律先用原始小数计价，百分数只在展示时格式化。
-const groupPercent = new Intl.NumberFormat('en', {
-  style: 'percent',
+// 只格式化展示值，编辑、价格计算和结算始终使用原始倍率。
+const groupMultiplier = new Intl.NumberFormat('en', {
   maximumFractionDigits: 3,
   useGrouping: false,
 })
 
 export function formatGroupRate(ratio: number, fallback = `${ratio}x`) {
   if (!isFixedUSDAccount() || !Number.isFinite(ratio)) return fallback
-  if (ratio > 0 && ratio < 0.000005) return '<0.001%'
-  return groupPercent.format(ratio)
+  const value = groupMultiplier.format(ratio)
+  if (ratio > 0 && value === '0') return '<0.001×'
+  return `${Number(value) === ratio ? '' : '≈'}${value}×`
 }
 
 export interface CurrencyFormatOptions {

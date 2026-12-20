@@ -26,14 +26,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { Reorder } from 'motion/react'
-import {
-  useState,
-  useMemo,
-  useEffect,
-  useCallback,
-  memo,
-  type ReactNode,
-} from 'react'
+import { useState, useMemo, useCallback, memo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { AutoGroupOrderItem } from '@/components/auto-group-order-item'
@@ -80,6 +73,7 @@ import {
 } from '@/components/ui/sheet'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toIntlLocale } from '@/i18n/languages'
+import { formatGroupRate } from '@/lib/currency'
 import { formatNumber } from '@/lib/format'
 
 import { safeJsonParse } from '../utils/json-parser'
@@ -126,6 +120,10 @@ let groupPricingIdCounter = 0
 function createGroupPricingId() {
   groupPricingIdCounter += 1
   return `gpr_${groupPricingIdCounter}`
+}
+
+function displayRatio(value: number) {
+  return formatGroupRate(value, String(value))
 }
 
 function normalizeRatio(value: unknown): number {
@@ -492,23 +490,25 @@ function GroupPricingTable({
     buildGroupPricingRows(groupRatio, userUsableGroups, topupGroupRatio)
   )
 
-  useEffect(() => {
-    const incomingSignature = sourceGroupPricingSignature(
-      groupRatio,
-      userUsableGroups,
-      topupGroupRatio
-    )
-    setRows((currentRows) => {
-      if (groupPricingSignature(currentRows) === incomingSignature) {
-        return currentRows
-      }
-      return buildGroupPricingRows(
+  // 区分外部配置与当前输入的回显。重建行时只读原始配置，不解析用于展示的近似值。
+  const source = useMemo(
+    () =>
+      sourceGroupPricingSignature(
         groupRatio,
         userUsableGroups,
         topupGroupRatio
+      ),
+    [groupRatio, userUsableGroups, topupGroupRatio]
+  )
+  const [previousSource, setPreviousSource] = useState(source)
+  if (source !== previousSource) {
+    setPreviousSource(source)
+    if (groupPricingSignature(rows) !== source) {
+      setRows(
+        buildGroupPricingRows(groupRatio, userUsableGroups, topupGroupRatio)
       )
-    })
-  }, [groupRatio, userUsableGroups, topupGroupRatio])
+    }
+  }
 
   const emitRows = useCallback(
     (nextRows: GroupPricingRow[]) => {
@@ -1035,12 +1035,12 @@ function GroupOverrideRules({
                                   )
                                   return (
                                     <span className='inline-flex items-center gap-1.5'>
-                                      {override.ratio}
+                                      {displayRatio(override.ratio)}
                                       {baseRatio !== undefined &&
                                         baseRatio !== override.ratio && (
                                           <span className='text-muted-foreground text-xs'>
                                             {t('(instead of {{ratio}})', {
-                                              ratio: baseRatio,
+                                              ratio: displayRatio(baseRatio),
                                             })}
                                           </span>
                                         )}
@@ -1157,19 +1157,17 @@ function GroupOverrideDialog({
   baseRatioByName,
 }: GroupOverrideDialogProps) {
   const { t } = useTranslation()
-  const [targetGroup, setTargetGroup] = useState<string | null>(null)
-  const [ratio, setRatio] = useState('')
-
-  useEffect(() => {
-    if (!open) {
-      setTargetGroup(null)
-      setRatio('')
-      return
-    }
-
-    setTargetGroup(editData?.targetGroup ?? null)
-    setRatio(editData ? String(editData.ratio) : '')
-  }, [editData, open])
+  const current = open ? editData : undefined
+  const [previous, setPrevious] = useState(current)
+  const [targetGroup, setTargetGroup] = useState<string | null>(
+    current?.targetGroup ?? null
+  )
+  const [ratio, setRatio] = useState(current ? String(current.ratio) : '')
+  if (current !== previous) {
+    setPrevious(current)
+    setTargetGroup(current?.targetGroup ?? null)
+    setRatio(current ? String(current.ratio) : '')
+  }
 
   const baseRatio = targetGroup ? baseRatioByName.get(targetGroup) : undefined
 
@@ -1239,7 +1237,7 @@ function GroupOverrideDialog({
           />
           <p className='text-muted-foreground text-xs'>
             {baseRatio !== undefined
-              ? t('(instead of {{ratio}})', { ratio: baseRatio })
+              ? t('(instead of {{ratio}})', { ratio: displayRatio(baseRatio) })
               : t(
                   'Multiplier applied when {{userGroup}} uses {{targetGroup}}',
                   {
@@ -1373,12 +1371,16 @@ function GroupDetailSheet(props: GroupDetailSheetProps) {
               <dl className='space-y-1.5 text-sm'>
                 <div className='flex justify-between'>
                   <dt className='text-muted-foreground'>{t('Ratio')}</dt>
-                  <dd className='font-medium'>{detail.ratio ?? '-'}</dd>
+                  <dd className='font-medium'>
+                    {detail.ratio == null ? '-' : displayRatio(detail.ratio)}
+                  </dd>
                 </div>
                 <div className='flex justify-between'>
                   <dt className='text-muted-foreground'>{t('Top-up ratio')}</dt>
                   <dd className='font-medium'>
-                    {detail.topupRatio ?? t('Not set')}
+                    {detail.topupRatio == null
+                      ? t('Not set')
+                      : displayRatio(Number(detail.topupRatio))}
                   </dd>
                 </div>
                 <div className='flex justify-between'>
@@ -1430,7 +1432,9 @@ function GroupDetailSheet(props: GroupDetailSheetProps) {
                       <span>
                         {t('Users in {{group}}', { group: item.userGroup })}
                       </span>
-                      <span className='font-medium'>{item.ratio}</span>
+                      <span className='font-medium'>
+                        {displayRatio(item.ratio)}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -1455,7 +1459,9 @@ function GroupDetailSheet(props: GroupDetailSheetProps) {
                           group: item.targetGroup,
                         })}
                       </span>
-                      <span className='font-medium'>{item.ratio}</span>
+                      <span className='font-medium'>
+                        {displayRatio(item.ratio)}
+                      </span>
                     </li>
                   ))}
                 </ul>
