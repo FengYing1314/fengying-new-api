@@ -106,7 +106,9 @@ Anthropic 的独立缓存计数语义不采用这一 OpenAI 图片拆分。
 管理界面先用该快照显示左右对照预览，确认后才更新草稿；取消不改变原草稿。
 保存仍使用现有 `PATCH /api/option/model_pricing` 及 `expected_version` 冲突检查。
 
-倍率转换以 `ModelRatio * 1000000 / QuotaPerUnit` 得到 USD/百万 tokens 的基础单价，
+倍率转换以 `ModelRatio * LegacyQuotaFactor() * 1000000 / QuotaPerUnit` 得到 USD/百万 tokens 的基础单价。
+普通部署的系数为 1。固定美元账户（`QuotaPerUnit=3354350`）的系数为 6.7087，维持旧倍率对应的美元基价。
+该系数不重复应用到已有的美元表达式、按次价格或工具价格。转换时
 保留输出、缓存读取、适用的缓存创建和图片输入的生效倍率及显式零值。
 常规按次价格转换为 `tier("request", fixed(price))`。旧价格字段继续保存，供切回旧模式使用。
 转换后的预扣及舍入采用表达式规则，不保证旧模式每笔舍入结果完全一致。

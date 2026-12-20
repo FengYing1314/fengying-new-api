@@ -28,6 +28,7 @@ import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
+import { isFengyingSite } from '@/lib/fengying'
 import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
@@ -45,7 +46,7 @@ export function SystemUpdateAction(props: SystemUpdateActionProps) {
   const isAdmin = useAuthStore(
     (state) => (state.auth.user?.role ?? 0) >= ROLE.ADMIN
   )
-  if (!isAdmin) return null
+  if (!isAdmin || isFengyingSite()) return null
   return <AdminSystemUpdateAction {...props} />
 }
 

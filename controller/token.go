@@ -46,7 +46,7 @@ type tokenResponse struct {
 
 func maxTokenQuota() int {
 	quota, err := common.WalletQuotaFromDecimalStrict(
-		decimal.NewFromInt(1_000_000_000).Mul(decimal.NewFromFloat(common.QuotaPerUnit)),
+		decimal.NewFromInt(1_000_000_000).Mul(decimal.NewFromFloat(operation_setting.AccountFaceUnit())),
 	)
 	if err != nil {
 		return common.MaxWalletQuota

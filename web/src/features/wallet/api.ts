@@ -122,7 +122,7 @@ export async function requestPayment(
 }
 
 export async function requestBepusdtPayment(
-  request: Required<PaymentRequest>
+  request: PaymentRequest & { quoted_money: string }
 ): Promise<ApiResponse<{ pay_link: string }>> {
   const res = await api.post('/api/user/bepusdt/pay', request, {
     skipBusinessError: true,

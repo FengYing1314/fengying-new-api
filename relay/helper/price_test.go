@@ -792,6 +792,48 @@ func TestInputPreConsumeMultiplierLegacyAndRequestPrices(t *testing.T) {
 	}
 }
 
+func TestUSDLegacyPreConsume(t *testing.T) {
+	configs := config.GlobalConfig.ExportAllConfigs()
+	ratios := ratio_setting.ModelRatio2JSONString()
+	unit, price, rate := common.QuotaPerUnit, operation_setting.Price, operation_setting.USDExchangeRate
+	t.Cleanup(func() {
+		common.QuotaPerUnit, operation_setting.Price, operation_setting.USDExchangeRate = unit, price, rate
+		require.NoError(t, config.GlobalConfig.LoadFromDB(configs))
+		require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(ratios))
+	})
+	common.QuotaPerUnit, operation_setting.Price, operation_setting.USDExchangeRate = 3_354_350, 6.7087, 6.7087
+	require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(`{"usd-legacy":1}`))
+	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+		"billing_setting.billing_mode":         `{"usd-tiered":"tiered_expr"}`,
+		"billing_setting.billing_expr":         `{"usd-tiered":"tier(\"base\", p * 2)"}`,
+		"group_ratio_setting.group_ratio":      `{"default":0.03}`,
+		"quota_setting.pre_consume_multiplier": "1",
+	}))
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	// $2/M × 100,000 tokens × 3% = $0.006，即 20,126.1 个内部单位。
+	for _, name := range []string{"usd-legacy", "usd-tiered"} {
+		info := &relaycommon.RelayInfo{OriginModelName: name, UsingGroup: "default"}
+		data, err := ModelPriceHelper(ctx, info, 100_000, &types.TokenCountMeta{})
+		require.NoError(t, err)
+		assert.Equal(t, 20_126, data.QuotaToPreConsume)
+	}
+	info := &relaycommon.RelayInfo{OriginModelName: "usd-legacy", UsingGroup: "default", Request: &dto.ImageRequest{N: common.GetPointer(uint(3))}}
+	data, err := ModelPriceHelper(ctx, info, 100_000, &types.TokenCountMeta{})
+	require.NoError(t, err)
+	assert.Equal(t, 20_126, data.QuotaToPreConsume)
+	assert.Equal(t, 1.0, data.ModelRatio)
+	assert.Equal(t, 0.03, data.GroupRatioInfo.GroupRatio)
+	info.Billing = &priceTestReservation{held: data.QuotaToPreConsume}
+	info.PriceData.GroupRatioInfo.GroupRatio = 0.06
+	require.Nil(t, service.PrepareImageBillingForRequest(ctx, info, 2))
+	assert.Equal(t, 40_252, info.Billing.GetPreConsumedQuota())
+
+	task, err := ModelPriceHelperPerCall(ctx, &relaycommon.RelayInfo{OriginModelName: "usd-legacy", UsingGroup: "default"})
+	require.NoError(t, err)
+	assert.Equal(t, 50_315, task.Quota, "任务按次预扣已按 $0.5 计价")
+}
+
 // priceTestReservation observes the reservation requested before image submission.
 type priceTestReservation struct{ held int }
 

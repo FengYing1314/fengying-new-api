@@ -20,7 +20,9 @@ import { useTranslation } from 'react-i18next'
 
 import { SystemUpdateAction } from '@/features/system-update/system-update-action'
 import { useStatus } from '@/hooks/use-status'
+import { isFengyingSite } from '@/lib/fengying'
 import { formatTimestamp } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 import { SettingsSection } from '../components/settings-section'
 
@@ -36,17 +38,20 @@ export function UpdateCheckerSection(props: UpdateCheckerSectionProps) {
     ? formatTimestamp(props.startTime)
     : t('Unknown')
   const version = status?.version || props.currentVersion || t('Unknown')
+  const showVersion = !isFengyingSite()
 
   return (
     <SettingsSection title={t('System maintenance')}>
       <div className='space-y-6'>
-        <div className='grid gap-4 md:grid-cols-2'>
-          <div className='rounded-lg border p-4'>
-            <div className='text-muted-foreground text-sm'>
-              {t('Current version')}
+        <div className={cn('grid gap-4', showVersion && 'md:grid-cols-2')}>
+          {showVersion && (
+            <div className='rounded-lg border p-4'>
+              <div className='text-muted-foreground text-sm'>
+                {t('Current version')}
+              </div>
+              <div className='text-lg font-semibold break-all'>{version}</div>
             </div>
-            <div className='text-lg font-semibold break-all'>{version}</div>
-          </div>
+          )}
           <div className='rounded-lg border p-4'>
             <div className='text-muted-foreground text-sm'>
               {t('Uptime since')}

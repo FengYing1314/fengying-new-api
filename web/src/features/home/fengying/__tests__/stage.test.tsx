@@ -1340,6 +1340,7 @@ it('starts detail immediately after the original on fast 3g and keeps the curren
 
 it('skips non-home paths and hidden starts and keeps the site selection scoped', () => {
   expect(isFengyingHost('api.fengying.xin')).toBe(true)
+  expect(isFengyingHost('api.fy-meow.com')).toBe(false)
   expect(isFengyingHost('example.org')).toBe(false)
   const previous = location.href
   try {

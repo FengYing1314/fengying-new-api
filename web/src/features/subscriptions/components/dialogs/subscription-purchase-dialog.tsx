@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Crown, CalendarClock, Package } from 'lucide-react'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -27,6 +27,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
 import { Separator } from '@/components/ui/separator'
+import { QUOTA_PER_CNY } from '@/features/wallet/constants'
+import { formatCnyCredit, formatCnyQuota } from '@/features/wallet/lib/format'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { formatQuota } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
@@ -51,6 +53,7 @@ interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   plan: PlanRecord | null
+  cnyPerUsd?: number
   enableStripe?: boolean
   enableCreem?: boolean
   enableWaffoPancake?: boolean
@@ -66,15 +69,16 @@ export function SubscriptionPurchaseDialog(props: Props) {
   const { t } = useTranslation()
   const { currency } = useSystemConfig()
   const [paying, setPaying] = useState(false)
-  const [selectedEpayMethod, setSelectedEpayMethod] = useState('')
-
-  useEffect(() => {
-    if (props.open && props.epayMethods && props.epayMethods.length > 0) {
-      setSelectedEpayMethod(props.epayMethods[0].type)
-    } else if (!props.open) {
-      setSelectedEpayMethod('')
-    }
-  }, [props.open, props.epayMethods])
+  const [epayChoice, setEpayChoice] = useState('')
+  const selectedEpayMethod = props.epayMethods?.some(
+    (item) => item.type === epayChoice
+  )
+    ? epayChoice
+    : (props.epayMethods?.[0]?.type ?? '')
+  const handleOpenChange = (open: boolean) => {
+    if (!open) setEpayChoice('')
+    props.onOpenChange(open)
+  }
 
   const plan = props.plan?.plan
   if (!plan) return null
@@ -87,15 +91,16 @@ export function SubscriptionPurchaseDialog(props: Props) {
     props.enableOnlineTopUp && (props.epayMethods || []).length > 0
   const hasAnyPayment = hasStripe || hasCreem || hasWaffoPancake || hasEpay
   const totalAmount = Number(plan.total_amount || 0)
-  const price = Number(plan.price_amount || 0).toFixed(2)
+  const price = Number(plan.price_amount || 0)
   const quotaPerUnit =
     currency?.quotaPerUnit && currency.quotaPerUnit > 0
       ? currency.quotaPerUnit
       : DEFAULT_CURRENCY_CONFIG.quotaPerUnit
-  const balanceCost = Math.max(
-    0,
-    Math.ceil(Number(plan.price_amount || 0) * quotaPerUnit)
-  )
+  // 套餐原价是 decimal(10,6)，先还原整数微元，避免浮点尾差使向上取整多扣一个单位。
+  const cost = props.cnyPerUsd
+    ? (Math.round(price * 1_000_000) * QUOTA_PER_CNY) / 1_000_000
+    : price * quotaPerUnit
+  const balanceCost = Math.max(0, Math.ceil(cost))
   const userQuota = Math.max(0, Number(props.userQuota || 0))
   const allowBalancePay = plan.allow_balance_pay !== false
   const insufficientBalance = userQuota < balanceCost
@@ -110,7 +115,7 @@ export function SubscriptionPurchaseDialog(props: Props) {
       if (res.message === 'success' && res.data?.pay_link) {
         window.open(res.data.pay_link, '_blank')
         toast.success(t('Payment page opened'))
-        props.onOpenChange(false)
+        handleOpenChange(false)
       } else {
         handleServerError(res, t('Payment request failed'))
       }
@@ -128,7 +133,7 @@ export function SubscriptionPurchaseDialog(props: Props) {
       if (res.message === 'success' && res.data?.checkout_url) {
         window.open(res.data.checkout_url, '_blank')
         toast.success(t('Payment page opened'))
-        props.onOpenChange(false)
+        handleOpenChange(false)
       } else {
         handleServerError(res, t('Payment request failed'))
       }
@@ -191,7 +196,7 @@ export function SubscriptionPurchaseDialog(props: Props) {
         form.submit()
         document.body.removeChild(form)
         toast.success(t('Payment initiated'))
-        props.onOpenChange(false)
+        handleOpenChange(false)
       } else {
         handleServerError(res, t('Payment request failed'))
       }
@@ -213,7 +218,7 @@ export function SubscriptionPurchaseDialog(props: Props) {
       if (res.success) {
         toast.success(t('Subscription purchased successfully'))
         void props.onPurchaseSuccess?.()
-        props.onOpenChange(false)
+        handleOpenChange(false)
       } else {
         handleServerError(res, t('Payment request failed'))
       }
@@ -227,7 +232,7 @@ export function SubscriptionPurchaseDialog(props: Props) {
   return (
     <Dialog
       open={props.open}
-      onOpenChange={props.onOpenChange}
+      onOpenChange={handleOpenChange}
       title={
         <>
           <Crown className='h-5 w-5' />
@@ -286,7 +291,17 @@ export function SubscriptionPurchaseDialog(props: Props) {
           <Separator />
           <div className='flex items-center justify-between'>
             <span className='text-sm font-medium'>{t('Amount Due')}</span>
-            <span className='text-primary text-lg font-bold'>${price}</span>
+            <div className='flex flex-wrap items-baseline justify-end gap-x-2'>
+              <span className='text-primary text-lg font-bold'>
+                {props.cnyPerUsd ? '¥' : '$'}
+                {price.toFixed(2)}
+              </span>
+              {props.cnyPerUsd && (
+                <span className='text-muted-foreground text-sm'>
+                  ≈ {formatCnyCredit(price, props.cnyPerUsd)}
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
@@ -302,11 +317,19 @@ export function SubscriptionPurchaseDialog(props: Props) {
         <div className='flex flex-col gap-2 rounded-md border p-3'>
           <div className='flex items-center justify-between gap-2 text-xs'>
             <span className='text-muted-foreground'>{t('Required')}</span>
-            <span>{formatQuota(balanceCost)}</span>
+            <span>
+              {props.cnyPerUsd
+                ? formatCnyQuota(balanceCost, props.cnyPerUsd)
+                : formatQuota(balanceCost)}
+            </span>
           </div>
           <div className='flex items-center justify-between gap-2 text-xs'>
             <span className='text-muted-foreground'>{t('Available')}</span>
-            <span>{formatQuota(userQuota)}</span>
+            <span>
+              {props.cnyPerUsd
+                ? formatCnyQuota(userQuota, props.cnyPerUsd)
+                : formatQuota(userQuota)}
+            </span>
           </div>
           {!allowBalancePay ? (
             <Alert variant='destructive'>
@@ -379,7 +402,7 @@ export function SubscriptionPurchaseDialog(props: Props) {
                     label: m.name || m.type,
                   }))}
                   value={selectedEpayMethod}
-                  onValueChange={(v) => v !== null && setSelectedEpayMethod(v)}
+                  onValueChange={(v) => v !== null && setEpayChoice(v)}
                   disabled={limitReached}
                   className='flex-1'
                 />

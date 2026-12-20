@@ -129,6 +129,8 @@ export interface TopupInfo {
   /** 仅供钱包充值，不参与订阅购买。 */
   bepusdt_trade_types?: string[]
   bepusdt_min_topup?: number
+  /** 启用人民币面额充值时，每美元对应的人民币金额。 */
+  cny_per_usd?: number
   /** Minimum topup amount for online topup */
   min_topup: number
   /** Minimum topup amount for Stripe */
@@ -189,6 +191,7 @@ export interface PaymentRequest {
   payment_method: string
   /** Confirmed quote in payment currency, used to reject stale quotes. */
   quoted_money?: string
+  cny_per_usd?: number
 }
 
 /**
@@ -262,7 +265,7 @@ export interface TopupRecord {
   id: number
   /** User ID */
   user_id: number
-  /** Topup amount (quota) */
+  /** 原始充值面额，单位由渠道和站点配置决定。 */
   amount: number
   /** Payment amount (actual money paid) */
   money: number

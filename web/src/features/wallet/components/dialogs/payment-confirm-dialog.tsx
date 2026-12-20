@@ -38,6 +38,7 @@ import {
 
 import { DEFAULT_DISCOUNT_RATE, PAYMENT_TYPES } from '../../constants'
 import {
+  formatCnyCredit,
   formatCurrency,
   getDiscountLabel,
   getPaymentIcon,
@@ -56,6 +57,7 @@ interface PaymentConfirmDialogProps {
   processing: boolean
   discountRate?: number
   usdExchangeRate?: number
+  cnyPerUsd?: number
 }
 
 export function PaymentConfirmDialog({
@@ -69,10 +71,12 @@ export function PaymentConfirmDialog({
   processing,
   discountRate = DEFAULT_DISCOUNT_RATE,
   usdExchangeRate = 1,
+  cnyPerUsd,
 }: PaymentConfirmDialogProps) {
   const { t } = useTranslation()
   const isUsdt = isBepusdtPayment(paymentMethod?.type)
-  const isCnyQuote = isUsdt || paymentMethod?.type === PAYMENT_TYPES.ALIPAY
+  const isCnyQuote =
+    !!cnyPerUsd || isUsdt || paymentMethod?.type === PAYMENT_TYPES.ALIPAY
   let paymentLabel = isCnyQuote ? t('Actual payment (CNY)') : t('You Pay')
   if (isUsdt) paymentLabel = t('Order amount (CNY)')
   const hasValidPaymentAmount =
@@ -80,12 +84,15 @@ export function PaymentConfirmDialog({
   const hasDiscount =
     discountRate > 0 && discountRate < 1 && hasValidPaymentAmount
   const { meta } = getCurrencyDisplay()
-  // TOKENS 请求已是原始额度，人民币计价的订单只按完整的美元单位入账。
+  // 旧版 TOKENS 请求已是原始额度，按完整的美元单位入账。
   const creditedUSD =
     meta.kind === 'tokens'
       ? Math.floor(topupAmount / meta.quotaPerUnit)
       : topupAmount
   const amountOptions = { digitsLarge: 2, digitsSmall: 2, abbreviate: false }
+  const credit = cnyPerUsd
+    ? formatCnyCredit(topupAmount, cnyPerUsd)
+    : formatCurrencyFromUSD(creditedUSD, amountOptions)
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -108,7 +115,7 @@ export function PaymentConfirmDialog({
             </span>
             <span className='text-lg font-semibold'>
               {isCnyQuote
-                ? formatCurrencyFromUSD(creditedUSD, amountOptions)
+                ? credit
                 : formatLocalCurrencyAmount(
                     topupAmount * usdExchangeRate,
                     amountOptions

@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next'
 
 import { PublicLayout } from '@/components/layout'
 import { PageTransition } from '@/components/page-transition'
+import { isFengyingSite } from '@/lib/fengying'
 
 import {
   LoadingSkeleton,
@@ -32,7 +33,7 @@ import {
   ModelCardGrid,
   ModelDetailsDrawer,
 } from './components'
-import { EXCLUDED_GROUPS, VIEW_MODES } from './constants'
+import { EXCLUDED_GROUPS, FILTER_ALL, VIEW_MODES } from './constants'
 import { useFilters } from './hooks/use-filters'
 import { usePricingData } from './hooks/use-pricing-data'
 
@@ -65,7 +66,7 @@ export function Pricing() {
     tagFilter,
     tokenUnit,
     viewMode,
-    showRechargePrice,
+    showRechargePrice: rechargeRequested,
     setSearchInput,
     setSortBy,
     setVendorFilter,
@@ -83,6 +84,9 @@ export function Pricing() {
     clearFilters,
     clearSearch,
   } = useFilters(models || [], modelOrder)
+
+  const localPricing = isFengyingSite()
+  const showRechargePrice = !localPricing && rechargeRequested
 
   const handleModelClick = useCallback((modelName: string) => {
     setSelectedModelName(modelName)
@@ -159,6 +163,20 @@ export function Pricing() {
     )
   }
 
+  let priceNote = t(
+    'Discover curated AI models, compare pricing and capabilities, and choose the right model for every scenario.'
+  )
+  if (localPricing) {
+    priceNote =
+      groupFilter === FILTER_ALL
+        ? t(
+            'Prices start at the lowest available group rate, including manual-only groups. Automatic routing bills the group used.'
+          )
+        : t(
+            'Prices reflect the selected group. Automatic routing bills the group used.'
+          )
+  }
+
   return (
     <PublicLayout showMainContainer={false}>
       <div className='relative'>
@@ -188,9 +206,7 @@ export function Pricing() {
               })}
             </p>
             <p className='text-muted-foreground/60 mx-auto mt-2 max-w-2xl text-xs leading-relaxed sm:text-sm'>
-              {t(
-                'Discover curated AI models, compare pricing and capabilities, and choose the right model for every scenario.'
-              )}
+              {priceNote}
             </p>
             <SearchBar
               value={searchInput}
@@ -234,7 +250,9 @@ export function Pricing() {
                 tokenUnit={tokenUnit}
                 onTokenUnitChange={setTokenUnit}
                 showRechargePrice={showRechargePrice}
-                onRechargePriceChange={setShowRechargePrice}
+                onRechargePriceChange={
+                  localPricing ? undefined : setShowRechargePrice
+                }
                 viewMode={viewMode}
                 onViewModeChange={setViewMode}
                 quotaTypeFilter={quotaTypeFilter}

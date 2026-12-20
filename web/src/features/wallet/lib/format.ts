@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { TFunction } from 'i18next'
 
-import { DEFAULT_DISCOUNT_RATE } from '../constants'
+import { DEFAULT_DISCOUNT_RATE, QUOTA_PER_CNY } from '../constants'
 
 // ============================================================================
 // Wallet-specific Formatting Functions
@@ -52,15 +52,28 @@ export function formatQuotaShort(quota: number): string {
  * Format currency amount that is already in local currency.
  * This is used for payment amounts that have been calculated via priceRatio.
  */
-export function formatCurrency(amount: number | string): string {
+export function formatCurrency(
+  amount: number | string,
+  digits?: number
+): string {
   const numeric =
     typeof amount === 'number' ? amount : Number.parseFloat(String(amount))
   if (!Number.isFinite(numeric)) return '-'
 
   return new Intl.NumberFormat(undefined, {
     minimumFractionDigits: 0,
-    maximumFractionDigits: Math.abs(numeric) >= 1 ? 2 : 4,
+    maximumFractionDigits: digits ?? (Math.abs(numeric) >= 1 ? 2 : 4),
   }).format(numeric)
+}
+
+// 折扣只影响实付。美元到账按人民币面额计算，不再套用界面缓存的汇率。
+export function formatCnyCredit(amount: number, cnyPerUsd: number): string {
+  return `$${formatCurrency(amount / cnyPerUsd, 4)}`
+}
+
+export function formatCnyQuota(quota: number, cnyPerUsd: number): string {
+  const cny = quota / QUOTA_PER_CNY
+  return `¥${formatCurrency(cny, 6)} ≈ ${formatCnyCredit(cny, cnyPerUsd)}`
 }
 
 /**

@@ -40,12 +40,14 @@ import { cn } from '@/lib/utils'
 
 import { BEPUSDT_MIN_CNY } from '../constants'
 import {
+  formatCnyCredit,
   formatCurrency,
   getDiscountLabel,
   getPaymentIcon,
   getMinTopupAmount,
   getRechargeMethods,
   isBepusdtPayment,
+  isCnyTopupMethod,
   calculatePresetPricing,
 } from '../lib'
 import type {
@@ -65,6 +67,7 @@ interface RechargeFormCardProps {
   topupAmount: number
   onTopupAmountChange: (amount: number) => void
   paymentAmount: number
+  cnyQuote?: boolean
   belowUsdtMinimum?: boolean
   quoteError?: string
   calculating: boolean
@@ -97,6 +100,7 @@ export function RechargeFormCard({
   topupAmount,
   onTopupAmountChange,
   paymentAmount,
+  cnyQuote,
   belowUsdtMinimum,
   quoteError,
   calculating,
@@ -122,8 +126,18 @@ export function RechargeFormCard({
 }: RechargeFormCardProps) {
   const { t } = useTranslation()
   const [amountCleared, setAmountCleared] = useState(false)
+  const methods = getRechargeMethods(topupInfo)
+  const cnyPerUsd = methods.some(isCnyTopupMethod)
+    ? topupInfo?.cny_per_usd
+    : undefined
 
   const handleAmountChange = (value: string) => {
+    if (
+      cnyPerUsd &&
+      (!/^\d*$/.test(value) || !Number.isSafeInteger(Number(value)))
+    ) {
+      return
+    }
     setAmountCleared(value === '')
     const numValue = Number.parseInt(value) || 0
     if (numValue >= 0) {
@@ -131,7 +145,6 @@ export function RechargeFormCard({
     }
   }
 
-  const methods = getRechargeMethods(topupInfo)
   const hasConfigurableTopup =
     topupInfo?.enable_online_topup ||
     topupInfo?.enable_stripe_topup ||
@@ -226,7 +239,12 @@ export function RechargeFormCard({
               {presetAmounts.length > 0 && (
                 <div className='space-y-2.5 sm:space-y-3'>
                   <Label className='text-muted-foreground text-xs font-medium tracking-wider uppercase'>
-                    {t('Amount')}
+                    {cnyPerUsd
+                      ? t(
+                          'Current exchange rate: 1 USD = {{rate}} {{currency}}',
+                          { rate: cnyPerUsd, currency: 'CNY' }
+                        )
+                      : t('Amount')}
                   </Label>
                   <div className='grid grid-cols-2 gap-1.5 sm:gap-3 md:grid-cols-4'>
                     {presetAmounts.map((preset) => {
@@ -241,10 +259,15 @@ export function RechargeFormCard({
                         hasDiscount,
                       } = calculatePresetPricing(
                         preset.value,
-                        priceRatio,
+                        cnyPerUsd ? 1 : priceRatio,
                         discount,
-                        usdExchangeRate
+                        cnyPerUsd ? 1 : usdExchangeRate
                       )
+                      const detail = cnyPerUsd
+                        ? `≈ ${formatCnyCredit(preset.value, cnyPerUsd)}`
+                        : t('Pay {{amount}}', {
+                            amount: formatCurrency(actualPrice),
+                          })
                       return (
                         <Button
                           key={preset.value}
@@ -259,6 +282,7 @@ export function RechargeFormCard({
                         >
                           <div className='flex w-full items-center justify-between'>
                             <div className='text-base font-semibold sm:text-lg'>
+                              {cnyPerUsd && '¥'}
                               {formatNumber(displayValue)}
                             </div>
                             {hasDiscount && (
@@ -268,7 +292,7 @@ export function RechargeFormCard({
                             )}
                           </div>
                           <div className='text-muted-foreground mt-1.5 w-full text-xs sm:mt-2'>
-                            {hasDiscount && savedAmount > 0 ? (
+                            {!cnyPerUsd && hasDiscount && savedAmount > 0 ? (
                               <Trans
                                 t={t}
                                 i18nKey='Pay {{amount}} <savings>• Save {{saved}}</savings>'
@@ -281,9 +305,7 @@ export function RechargeFormCard({
                                 }}
                               />
                             ) : (
-                              t('Pay {{amount}}', {
-                                amount: formatCurrency(actualPrice),
-                              })
+                              detail
                             )}
                           </div>
                         </Button>
@@ -298,12 +320,13 @@ export function RechargeFormCard({
                   htmlFor='topup-amount'
                   className='text-muted-foreground text-xs font-medium tracking-wider uppercase'
                 >
-                  {t('Custom Amount')}
+                  {cnyPerUsd ? t('Top-up amount (CNY)') : t('Custom Amount')}
                 </Label>
                 <div className='grid grid-cols-[minmax(0,1fr)_minmax(110px,0.55fr)] gap-2 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center'>
                   <Input
                     id='topup-amount'
                     type='number'
+                    inputMode={cnyPerUsd ? 'numeric' : undefined}
                     value={
                       amountCleared && topupAmount === 0 ? '' : topupAmount
                     }
@@ -323,6 +346,7 @@ export function RechargeFormCard({
                       <Skeleton className='h-5 w-16' />
                     ) : (
                       <span className='text-sm font-semibold'>
+                        {paymentAmount > 0 && cnyPerUsd && cnyQuote && '¥'}
                         {paymentAmount > 0
                           ? formatCurrency(paymentAmount)
                           : '—'}
@@ -330,6 +354,19 @@ export function RechargeFormCard({
                     )}
                   </div>
                 </div>
+                {cnyPerUsd && (
+                  <p
+                    className='text-muted-foreground text-sm'
+                    aria-live='polite'
+                  >
+                    {t('Estimated credit')}{' '}
+                    <strong className='text-foreground font-medium'>
+                      {cnyQuote && paymentAmount > 0
+                        ? formatCnyCredit(topupAmount, cnyPerUsd)
+                        : '—'}
+                    </strong>
+                  </p>
+                )}
                 <FieldError id='topup-amount-error'>{quoteError}</FieldError>
               </div>
 

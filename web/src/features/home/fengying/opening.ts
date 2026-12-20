@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { TopNavLink } from '@/components/layout/types'
+import { isFengyingHost } from '@/lib/fengying'
 
 import chatgpt from './art/chatgpt.webp'
 import claude from './art/claude.webp'
@@ -33,12 +34,7 @@ const models = Object.keys(originals) as Model[]
 const lastCharacter = 'fengying.home.lastCharacter'
 let prepared: { id: Model; hint: HTMLLinkElement } | undefined
 
-export function isFengyingHost(host: string) {
-  return (
-    host === 'api.fengying.xin' ||
-    (import.meta.env.DEV && ['localhost', '127.0.0.1'].includes(host))
-  )
-}
+export { isFengyingHost }
 
 // 只区分同时指向本站关于页的两个菜单，后台改用独立文档地址时保留原链接。
 export function guideLinks(links: TopNavLink[]) {

@@ -57,7 +57,8 @@ function parseJsonArray(data: unknown): unknown[] {
 
 function parsePaymentMethods(
   info: TopupInfo,
-  unitsPerUSD: number
+  unitsPerUSD: number,
+  onlineMinimum: number
 ): PaymentMethod[] {
   return parseJsonArray(info.pay_methods)
     .filter(
@@ -68,8 +69,8 @@ function parsePaymentMethods(
       const rawMinTopup = Number(item.min_topup)
       const declared = Number.isFinite(rawMinTopup) ? rawMinTopup : 0
       const type = typeof item.type === 'string' ? item.type : ''
-      // 易支付与 Stripe 以美元配置最低值。Pancake 使用请求单位。
-      let minimum = Math.max(declared, info.min_topup * unitsPerUSD)
+      // 易支付用本站充值单位，Stripe 以美元配置，Pancake 使用请求单位。
+      let minimum = Math.max(declared, onlineMinimum)
       if (type === 'stripe') {
         minimum = Math.max(declared, info.stripe_min_topup) * unitsPerUSD
       } else if (type === 'waffo_pancake') {
@@ -182,12 +183,17 @@ export function useTopupInfo(unitsPerUSD: number) {
   // 只请求一次原始配置，站点单位更新后按最新值重算，避免旧请求覆盖。
   const topupInfo = useMemo(() => {
     if (!raw) return null
+    const rate = raw.cny_per_usd ?? 0
+    const cnyPerUsd = Number.isFinite(rate) && rate > 0 ? rate : undefined
+    const onlineUnit = cnyPerUsd ? 1 : unitsPerUSD
+    const onlineMinimum = raw.min_topup * onlineUnit
     return {
       ...raw,
-      min_topup: raw.min_topup * unitsPerUSD,
-      bepusdt_min_topup: (raw.bepusdt_min_topup ?? 0) * unitsPerUSD,
+      cny_per_usd: cnyPerUsd,
+      min_topup: onlineMinimum,
+      bepusdt_min_topup: (raw.bepusdt_min_topup ?? 0) * onlineUnit,
       stripe_min_topup: raw.stripe_min_topup * unitsPerUSD,
-      pay_methods: parsePaymentMethods(raw, unitsPerUSD),
+      pay_methods: parsePaymentMethods(raw, unitsPerUSD, onlineMinimum),
       amount_options: parseAmountOptions(raw.amount_options),
       discount: parseDiscountMap(raw.discount),
       creem_products: parseCreemProducts(raw.creem_products),
@@ -198,8 +204,10 @@ export function useTopupInfo(unitsPerUSD: number) {
   const presetAmounts = useMemo(() => {
     if (!topupInfo) return []
     const minimum = getMinTopupAmount(topupInfo)
-    const presets = topupInfo.amount_options.filter(
-      (value) => unitsPerUSD === 1 || value >= minimum
+    const presets = topupInfo.amount_options.filter((value) =>
+      topupInfo.cny_per_usd
+        ? Number.isSafeInteger(value) && value >= minimum
+        : unitsPerUSD === 1 || value >= minimum
     )
     return presets.length
       ? mergePresetAmounts(presets, topupInfo.discount)

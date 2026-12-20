@@ -9,6 +9,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -189,6 +190,16 @@ func (topUp *TopUp) MatchesPaidMoney(paid string) bool {
 	return epayAmountMatches(topUp.Money, paid)
 }
 
+// 原人民币账户与美元账户的每元整数额度相同。存量订单的 Amount 不按新美元单位放大。
+func (topUp *TopUp) creditedAmountQuota() (int, error) {
+	unit := common.QuotaPerUnit
+	if topUp.PaymentProvider == PaymentProviderEpay ||
+		topUp.PaymentProvider == PaymentProviderBEPusdt || (topUp.PaymentProvider == "" && topUp.PaymentMethod == "alipay") {
+		unit = operation_setting.AccountFaceUnit()
+	}
+	return common.WalletQuotaFromDecimalStrict(decimal.NewFromInt(topUp.Amount).Mul(decimal.NewFromFloat(unit)))
+}
+
 func RechargeEpay(tradeNo, actualPaymentMethod, paidMoney, callerIp string) (bool, error) {
 	return rechargeOnline(PaymentProviderEpay, tradeNo, actualPaymentMethod, paidMoney, callerIp)
 }
@@ -238,9 +249,7 @@ func rechargeOnline(provider, tradeNo, actualPaymentMethod, paidMoney, callerIp 
 			topUp.PaymentMethod = actualPaymentMethod
 		}
 		var quotaErr error
-		quotaToAdd, quotaErr = common.WalletQuotaFromDecimalStrict(
-			decimal.NewFromInt(topUp.Amount).Mul(decimal.NewFromFloat(common.QuotaPerUnit)),
-		)
+		quotaToAdd, quotaErr = topUp.creditedAmountQuota()
 		if quotaErr != nil || quotaToAdd <= 0 {
 			return ErrInvalidTopUpQuota
 		}
@@ -520,16 +529,14 @@ func ManualCompleteTopUp(tradeNo string, callerIp string) error {
 
 		// 计算应充值额度：
 		// - Stripe 订单：Money 代表经分组倍率换算后的美元数量，直接 * QuotaPerUnit
-		// - 其他订单（如易支付）：Amount 为美元数量，* QuotaPerUnit
+		// - 其他订单按下单时的 Amount 单位折算。
 		var quotaErr error
 		if topUp.PaymentProvider == PaymentProviderStripe {
 			quotaToAdd, quotaErr = common.WalletQuotaFromDecimalStrict(
 				decimal.NewFromFloat(topUp.Money).Mul(decimal.NewFromFloat(common.QuotaPerUnit)),
 			)
 		} else {
-			quotaToAdd, quotaErr = common.WalletQuotaFromDecimalStrict(
-				decimal.NewFromInt(topUp.Amount).Mul(decimal.NewFromFloat(common.QuotaPerUnit)),
-			)
+			quotaToAdd, quotaErr = topUp.creditedAmountQuota()
 		}
 		if quotaErr != nil || quotaToAdd <= 0 {
 			return ErrInvalidTopUpQuota

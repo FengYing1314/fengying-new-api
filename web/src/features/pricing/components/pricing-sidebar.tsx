@@ -27,6 +27,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
+import { formatGroupRate } from '@/lib/currency'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 
@@ -81,7 +82,7 @@ function formatGroupRatio(ratio: number | undefined): string | undefined {
   const formatted = Number.isInteger(ratio)
     ? ratio.toString()
     : ratio.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')
-  return `x${formatted}`
+  return formatGroupRate(ratio, `x${formatted}`)
 }
 
 function FilterChip(props: {

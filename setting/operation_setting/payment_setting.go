@@ -26,6 +26,41 @@ type PaymentSetting struct {
 
 const CurrentComplianceTermsVersion = "v1"
 
+// 人民币充值沿用历史整数单位。已入账和在途订单的单位不能随支付配置变化。
+const (
+	QuotaPerCNY    = 500_000
+	fixedCNYPerUSD = 6.7087
+)
+
+func CNYTopUpRate() float64 {
+	if common.QuotaPerUnit == QuotaPerCNY*fixedCNYPerUSD {
+		return fixedCNYPerUSD
+	}
+	return 0
+}
+
+// AccountFaceUnit 沿用人民币面额的充值、套餐、邀请转入和令牌限额共用同一整数单位。
+func AccountFaceUnit() float64 {
+	if CNYTopUpRate() != 0 {
+		return QuotaPerCNY
+	}
+	return common.QuotaPerUnit
+}
+
+// CNYTopUpReady 价格或汇率尚未切换时暂停创建人民币订单，保留原单回调。
+func CNYTopUpReady() bool {
+	rate := CNYTopUpRate()
+	return rate == 0 || (Price == rate && USDExchangeRate == rate && GetQuotaDisplayType() == QuotaDisplayTypeUSD)
+}
+
+// LegacyQuotaFactor 仅用于以每 token 内部单位表示的旧模型倍率，不参与美元定价的表达式、工具和按次计费。
+func LegacyQuotaFactor() float64 {
+	if rate := CNYTopUpRate(); rate != 0 {
+		return rate
+	}
+	return 1
+}
+
 const (
 	EpaySignTypeMD5 = "MD5"
 	EpaySignTypeRSA = "RSA"

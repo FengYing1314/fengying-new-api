@@ -58,7 +58,13 @@ function instance(
 }
 
 const instances = [
-  instance('node-a', 'online'),
+  {
+    ...instance('node-a', 'online'),
+    info: {
+      sync: { options: applied },
+      runtime: { version: 'v1.0.0-rc.35', goos: 'linux', goarch: 'amd64' },
+    },
+  },
   instance('node-b', 'online'),
   instance('node-c', 'online'),
   instance('node-d', 'stale'),
@@ -122,6 +128,7 @@ beforeEach(() => {
 
 afterEach(() => {
   useAuthStore.getState().auth.setUser(null)
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
@@ -154,6 +161,23 @@ async function syncCells() {
       })
   )
 }
+
+test.each([
+  ['api.fengying.xin', false],
+  ['api.fy-meow.com', false],
+  ['example.org', true],
+] as const)(
+  'the runtime remains visible on %s with version visibility %s',
+  async (host, visible) => {
+    vi.stubGlobal('location', new URL(`https://${host}/`))
+    renderPanel()
+    expect(await screen.findByText('linux/amd64')).toBeVisible()
+    expect(
+      Boolean(screen.queryByRole('columnheader', { name: 'Version' }))
+    ).toBe(visible)
+    expect(Boolean(screen.queryByText('v1.0.0-rc.35'))).toBe(visible)
+  }
+)
 
 test('the sync column shows each online node as synced, updating or failed', async () => {
   renderPanel()

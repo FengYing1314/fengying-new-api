@@ -54,15 +54,20 @@ import {
   getPaymentMethodName,
   formatTimestamp,
 } from '../../lib/billing'
+import { formatCnyCredit } from '../../lib/format'
 
 interface BillingHistoryDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  cnyPerUsd?: number
+  configLoading?: boolean
 }
 
 export function BillingHistoryDialog({
   open,
   onOpenChange,
+  cnyPerUsd,
+  configLoading,
 }: BillingHistoryDialogProps) {
   const { t } = useTranslation()
   const {
@@ -71,7 +76,7 @@ export function BillingHistoryDialog({
     page,
     pageSize,
     keyword,
-    loading,
+    loading: recordsLoading,
     completing,
     isAdmin,
     handlePageChange,
@@ -79,6 +84,7 @@ export function BillingHistoryDialog({
     handleSearch,
     handleCompleteOrder,
   } = useBillingHistory()
+  const loading = recordsLoading || configLoading
 
   const [confirmTradeNo, setConfirmTradeNo] = useState<string | null>(null)
   const { copyToClipboard, copiedText } = useCopyToClipboard({ notify: false })
@@ -189,6 +195,21 @@ export function BillingHistoryDialog({
                 {records.map((record) => {
                   const statusConfig = getStatusConfig(record.status)
                   const isUsdt = record.payment_provider === 'bepusdt'
+                  const isEpay =
+                    record.payment_provider === 'epay' ||
+                    (!record.payment_provider &&
+                      record.payment_method === 'alipay')
+                  const rate =
+                    record.amount > 0 && (isUsdt || isEpay)
+                      ? cnyPerUsd
+                      : undefined
+                  let amountLabel = t('Amount')
+                  if (rate) {
+                    amountLabel =
+                      record.status === 'success'
+                        ? t('Site credit')
+                        : t('Estimated credit')
+                  }
                   return (
                     <div
                       key={record.id}
@@ -246,22 +267,26 @@ export function BillingHistoryDialog({
                         </div>
                         <div className='space-y-1'>
                           <Label className='text-muted-foreground text-xs'>
-                            {t('Amount')}
+                            {amountLabel}
                           </Label>
                           <div className='text-sm font-semibold'>
-                            {formatCurrencyFromUSD(record.amount, {
-                              digitsLarge: 2,
-                              digitsSmall: 2,
-                              abbreviate: false,
-                            })}
+                            {rate
+                              ? formatCnyCredit(record.amount, rate)
+                              : formatCurrencyFromUSD(record.amount, {
+                                  digitsLarge: 2,
+                                  digitsSmall: 2,
+                                  abbreviate: false,
+                                })}
                           </div>
                         </div>
                         <div className='space-y-1'>
                           <Label className='text-muted-foreground text-xs'>
-                            {isUsdt ? t('Order amount (CNY)') : t('Payment')}
+                            {isUsdt || rate
+                              ? t('Order amount (CNY)')
+                              : t('Payment')}
                           </Label>
                           <div className='text-sm font-semibold text-red-600'>
-                            {isUsdt && '¥'}
+                            {(isUsdt || rate) && '¥'}
                             {formatNumber(record.money)}
                           </div>
                         </div>

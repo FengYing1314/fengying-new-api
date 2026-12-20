@@ -29,7 +29,9 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createJSONStorage } from 'zustand/middleware'
 
+import { GroupMultiplierBadge } from '@/components/group-badge'
 import { api } from '@/lib/api'
+import { parseQuotaFromDollars, quotaUnitsToDollars } from '@/lib/format'
 import {
   DEFAULT_CURRENCY_CONFIG,
   useSystemConfigStore,
@@ -88,6 +90,52 @@ afterEach(() => {
 })
 
 describe('model cards', () => {
+  it.each(['api.fengying.xin', 'api.fy-meow.com'])(
+    'displays rounded percentages but charges the precise group rate on %s',
+    (host) => {
+      vi.stubGlobal('location', new URL(`https://${host}/pricing`))
+      useSystemConfigStore.getState().setConfig({
+        currency: {
+          ...DEFAULT_CURRENCY_CONFIG,
+          quotaDisplayType: 'USD',
+          quotaPerUnit: 3354350,
+          usdExchangeRate: 6.7087,
+        },
+      })
+      const ratio = 0.058 / 6.7087
+      const model = pricingModel({
+        group_ratio: { default: 0.1, premium: ratio },
+        model_ratio: 0.005,
+      })
+      const { rerender } = render(
+        <>
+          <GroupMultiplierBadge ratio={ratio} />
+          <ModelCard model={model} onClick={vi.fn()} tokenUnit='K' />
+        </>
+      )
+      expect(screen.getByText('0.865%')).toBeVisible()
+      expect(screen.getByText('Input').parentElement).toHaveTextContent(
+        '$0.000000086455'
+      )
+      rerender(
+        <>
+          <GroupMultiplierBadge ratio={0.1} />
+          <ModelCard
+            model={model}
+            onClick={vi.fn()}
+            tokenUnit='M'
+            selectedGroup='default'
+          />
+        </>
+      )
+      expect(screen.getByText('10%')).toBeVisible()
+      expect(screen.getByText('Input').parentElement).toHaveTextContent(
+        '$0.001'
+      )
+      expect(parseQuotaFromDollars(quotaUnitsToDollars(2500000))).toBe(2500000)
+    }
+  )
+
   it('shows separate generic and image cache prices including a free image cache', () => {
     render(
       <CachedPriceCell

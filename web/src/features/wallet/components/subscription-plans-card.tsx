@@ -61,10 +61,13 @@ import { handleServerError } from '@/lib/handle-server-error'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
+import { formatCnyCredit } from '../lib/format'
 import type { PaymentMethod, TopupInfo } from '../types'
 
 interface SubscriptionPlansCardProps {
   topupInfo: TopupInfo | null
+  cnyPerUsd?: number
+  configLoading?: boolean
   onAvailabilityChange?: (available: boolean) => void
   userQuota?: number
   onPurchaseSuccess?: () => void | Promise<void>
@@ -96,6 +99,8 @@ function getBillingPreferenceLabel(
 
 export function SubscriptionPlansCard({
   topupInfo,
+  cnyPerUsd,
+  configLoading,
   onAvailabilityChange,
   userQuota,
   onPurchaseSuccess,
@@ -103,6 +108,7 @@ export function SubscriptionPlansCard({
   const { t } = useTranslation()
 
   const [plans, setPlans] = useState<PlanRecord[]>([])
+  const [now, setNow] = useState(0)
   const [activeSubscriptions, setActiveSubscriptions] = useState<
     UserSubscriptionRecord[]
   >([])
@@ -142,6 +148,7 @@ export function SubscriptionPlansCard({
     try {
       const res = requireServerSuccess(await getSelfSubscriptionFull())
       if (res.success && res.data) {
+        setNow(Date.now() / 1000)
         setBillingPreference(
           res.data.billing_preference || 'subscription_first'
         )
@@ -225,7 +232,6 @@ export function SubscriptionPlansCard({
   const getRemainingDays = (sub: UserSubscriptionRecord) => {
     const endTime = sub?.subscription?.end_time || 0
     if (!endTime) return 0
-    const now = Date.now() / 1000
     return Math.max(0, Math.ceil((endTime - now) / 86400))
   }
 
@@ -236,7 +242,7 @@ export function SubscriptionPlansCard({
     return Math.round((used / total) * 100)
   }
 
-  if (loading) {
+  if (loading || configLoading) {
     return (
       <Card data-card-hover='false' className='gap-0 overflow-hidden py-0'>
         <CardHeader className='border-b p-3 !pb-3 sm:p-5 sm:!pb-5'>
@@ -408,7 +414,6 @@ export function SubscriptionPlansCard({
                     planTitleMap.get(subscription?.plan_id) || ''
                   const remainDays = getRemainingDays(sub)
                   const usagePercent = getUsagePercent(sub)
-                  const now = Date.now() / 1000
                   const isExpired = (subscription?.end_time || 0) < now
                   const isCancelled = subscription?.status === 'cancelled'
                   const isActive =
@@ -529,7 +534,7 @@ export function SubscriptionPlansCard({
               const plan = p?.plan
               if (!plan) return null
               const totalAmount = Number(plan.total_amount || 0)
-              const price = Number(plan.price_amount || 0).toFixed(2)
+              const price = Number(plan.price_amount || 0)
               const isPopular = index === 0 && plans.length > 1
               const limit = Number(plan.max_purchase_per_user || 0)
               const count = planPurchaseCountMap.get(plan.id) || 0
@@ -579,10 +584,16 @@ export function SubscriptionPlansCard({
                       )}
                     </div>
 
-                    <div className='py-2'>
+                    <div className='flex flex-wrap items-baseline gap-x-2 py-2'>
                       <span className='text-primary text-2xl font-bold'>
-                        ${price}
+                        {cnyPerUsd ? '¥' : '$'}
+                        {price.toFixed(2)}
                       </span>
+                      {cnyPerUsd && (
+                        <span className='text-muted-foreground text-sm'>
+                          ≈ {formatCnyCredit(price, cnyPerUsd)}
+                        </span>
+                      )}
                     </div>
 
                     <div className='flex-1 space-y-1.5 pb-3'>
@@ -643,6 +654,7 @@ export function SubscriptionPlansCard({
           }
         }}
         plan={selectedPlan}
+        cnyPerUsd={cnyPerUsd}
         enableStripe={enableStripe}
         enableCreem={enableCreem}
         enableWaffoPancake={enableWaffoPancake}

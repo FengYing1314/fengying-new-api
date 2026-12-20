@@ -43,6 +43,9 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { PublicLayout } from '@/components/layout'
+import { AppHeader } from '@/components/layout/components/app-header'
+import { SystemBrand } from '@/components/layout/components/system-brand'
+import { SidebarProvider } from '@/components/ui/sidebar'
 import { FengyingHome } from '@/features/home/fengying'
 import { UpdateCheckerSection } from '@/features/system-settings/maintenance/update-checker-section'
 import { api } from '@/lib/api'
@@ -71,6 +74,14 @@ function Wrapper(props: { children: ReactNode }) {
   )
 }
 
+function renderPage(page: ReactNode) {
+  const router = createRouter({
+    routeTree: createRootRoute({ component: () => page }),
+    history: createMemoryHistory(),
+  })
+  return render(<RouterProvider router={router} />, { wrapper: Wrapper })
+}
+
 function respondWithRelease(tag = release.tag_name): void {
   fetchMock.mockImplementation(
     async () =>
@@ -90,6 +101,7 @@ beforeEach(() => {
   focusManager.setFocused(true)
   onlineManager.setOnline(true)
   fetchMock.mockReset()
+  vi.stubGlobal('location', new URL('https://example.org/'))
   vi.stubGlobal('fetch', fetchMock)
   respondWithRelease()
   client = createAppQueryClient()
@@ -114,20 +126,14 @@ afterEach(() => {
 })
 
 describe('administrator update entry', () => {
-  test('omits the admin version trigger only on the Fengying homepage', async ({
+  test('omits the admin version trigger across Fengying public pages', async ({
     onTestFinished,
   }) => {
     onTestFinished(() =>
       sessionStorage.removeItem('fengying.home.lastCharacter')
     )
     client.setQueryData(['notice'], { success: true, data: '' })
-    const renderPage = (page: ReactNode) => {
-      const router = createRouter({
-        routeTree: createRootRoute({ component: () => page }),
-        history: createMemoryHistory(),
-      })
-      return render(<RouterProvider router={router} />, { wrapper: Wrapper })
-    }
+    vi.stubGlobal('location', new URL('https://api.fengying.xin/'))
     const home = renderPage(<FengyingHome />)
     const header = within(await screen.findByRole('banner'))
     expect(header.getByTitle('枫莹 API')).toBeInTheDocument()
@@ -143,9 +149,44 @@ describe('administrator update entry', () => {
     expect(fetchMock).not.toHaveBeenCalled()
     home.unmount()
 
+    const pricing = renderPage(<PublicLayout>{null}</PublicLayout>)
+    const publicHeader = within(await screen.findByRole('banner'))
+    expect(publicHeader.queryByRole('button', { name: version })).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+    pricing.unmount()
+
+    vi.stubGlobal('location', new URL('https://example.org/'))
     renderPage(<PublicLayout>{null}</PublicLayout>)
     expect(await screen.findByRole('button', { name: version })).toBeVisible()
   })
+
+  test.each(['api.fengying.xin', 'api.fy-meow.com'])(
+    'root on %s sees uptime and branding without version controls or release requests',
+    async (host) => {
+      vi.stubGlobal('location', new URL(`https://${host}/`))
+      useAuthStore.getState().auth.setUser({
+        id: 1,
+        username: 'root',
+        role: ROLE.SUPER_ADMIN,
+      })
+      client.setQueryData(['notice'], { success: true, data: '' })
+      renderPage(
+        <SidebarProvider>
+          <AppHeader rightContent={<span />} />
+          <SystemBrand defaultName='Console' />
+          <UpdateCheckerSection startTime={1_700_000_000} />
+        </SidebarProvider>
+      )
+      expect(await screen.findByText('Uptime since')).toBeVisible()
+      expect(screen.getByText('Console')).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Go to home' })).toBeVisible()
+      expect(screen.queryByText('Current version')).not.toBeInTheDocument()
+      expect(screen.queryByText('v1.0.0-rc.35')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /update/i })).toBeNull()
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(fetchMock).not.toHaveBeenCalled()
+    }
+  )
 
   test.each([null, ROLE.USER])(
     'hides the entry and makes no release request for role %s',

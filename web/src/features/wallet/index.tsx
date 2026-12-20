@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useQueryClient } from '@tanstack/react-query'
 import {
   useState,
   useEffect,
@@ -25,10 +26,13 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { ErrorState } from '@/components/error-state'
 import { SectionPageLayout } from '@/components/layout'
 import { useStatus } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { getSelf } from '@/lib/api'
+import { getCnyAccountRate } from '@/lib/currency'
+import { STATUS_QUERY_KEY } from '@/lib/status-query'
 
 import { AffiliateRewardsCard } from './components/affiliate-rewards-card'
 import { BillingHistoryDialog } from './components/dialogs/billing-history-dialog'
@@ -86,7 +90,8 @@ export function Wallet(props: WalletProps) {
     useState<CreemProduct | null>(null)
   const [showSubscriptionPanel, setShowSubscriptionPanel] = useState(true)
 
-  const { status } = useStatus()
+  const queryClient = useQueryClient()
+  const { status, loading: statusLoading } = useStatus()
   const { currency } = useSystemConfig()
   const tokenMode = currency.quotaDisplayType === 'TOKENS'
   const unitsPerUSD =
@@ -95,13 +100,40 @@ export function Wallet(props: WalletProps) {
     topupInfo,
     presetAmounts,
     loading: topupLoading,
+    refetch: refetchTopup,
   } = useTopupInfo(unitsPerUSD)
+  // 充值配置不可用时，仍可用已确认的账户单位展示余额、套餐和历史。
+  const statusRate = getCnyAccountRate(Number(status?.quota_per_unit))
+  const cnyPerUsd = topupInfo ? topupInfo.cny_per_usd : statusRate
+  const inconsistent =
+    !topupLoading &&
+    !statusLoading &&
+    (cnyPerUsd !== statusRate ||
+      cnyPerUsd !== getCnyAccountRate(currency.quotaPerUnit))
+  const configLoading = topupLoading || statusLoading || inconsistent
+  const [statusChecked, setStatusChecked] = useState(false)
+  useEffect(() => {
+    if (!inconsistent) return
+    let active = true
+    void queryClient
+      .refetchQueries(
+        { queryKey: STATUS_QUERY_KEY, exact: true },
+        { cancelRefetch: false }
+      )
+      .then(() => {
+        if (active) setStatusChecked(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [inconsistent, queryClient])
   const effectiveUsdExchangeRate =
     tokenMode || currency.quotaDisplayType === 'USD'
       ? 1
       : currency.usdExchangeRate || 1
   const {
     amount: paymentAmount,
+    cnyQuote,
     belowUsdtMinimum,
     setAmount: setPaymentAmount,
     quoteError,
@@ -109,7 +141,7 @@ export function Wallet(props: WalletProps) {
     processing,
     calculatePaymentAmount,
     processPayment,
-  } = usePayment()
+  } = usePayment(topupInfo?.cny_per_usd)
   const {
     affiliateLink,
     loading: affiliateLoading,
@@ -168,10 +200,15 @@ export function Wallet(props: WalletProps) {
   }, [props.initialShowHistory])
 
   // 充值单位变化时旧金额及确认失效。询价 hook 只接收最后一次请求的结果。
-  const initializedUnit = useRef<number | null>(null)
+  const initializedUnit = useRef<string | null>(null)
   useLayoutEffect(() => {
-    if (!topupInfo || initializedUnit.current === unitsPerUSD) return
-    initializedUnit.current = unitsPerUSD
+    if (configLoading) {
+      initializedUnit.current = null
+      return
+    }
+    const unit = `${unitsPerUSD}:${cnyPerUsd ?? ''}`
+    if (!topupInfo || initializedUnit.current === unit) return
+    initializedUnit.current = unit
     const minimum = getMinTopupAmount(topupInfo)
     setPendingPayment(undefined)
     setSelectedPreset(null)
@@ -180,7 +217,7 @@ export function Wallet(props: WalletProps) {
       minimum,
       getDefaultPaymentType(topupInfo, minimum)
     )
-  }, [topupInfo, unitsPerUSD, calculatePaymentAmount])
+  }, [topupInfo, unitsPerUSD, cnyPerUsd, configLoading, calculatePaymentAmount])
 
   // 预询只更新价格，用户明确选择支付方式后才能打开确认框。
   const updateTopupAmount = (amount: number, preset: number | null) => {
@@ -209,6 +246,7 @@ export function Wallet(props: WalletProps) {
 
   const submitting = processing || waffoProcessing || pancakeProcessing
   const canConfirm =
+    !configLoading &&
     !calculating &&
     paymentAmount > 0 &&
     !(belowUsdtMinimum && isBepusdtPayment(pendingPayment?.method.type))
@@ -294,13 +332,30 @@ export function Wallet(props: WalletProps) {
     []
   )
 
+  if (inconsistent && statusChecked) {
+    return (
+      <ErrorState
+        title={t(
+          'Top-up settings changed. Refresh the page and confirm again.'
+        )}
+        onRetry={() => {
+          setStatusChecked(false)
+          void refetchTopup()
+        }}
+      />
+    )
+  }
+
   return (
     <>
       <SectionPageLayout>
         <SectionPageLayout.Title>{t('Wallet')}</SectionPageLayout.Title>
         <SectionPageLayout.Content>
           <div className='mx-auto flex w-full max-w-7xl flex-col gap-4 sm:gap-5'>
-            <WalletStatsCard user={user} loading={userLoading} />
+            <WalletStatsCard
+              user={user}
+              loading={userLoading || configLoading}
+            />
 
             <div
               className={
@@ -318,6 +373,7 @@ export function Wallet(props: WalletProps) {
                   topupAmount={topupAmount}
                   onTopupAmountChange={handleTopupAmountChange}
                   paymentAmount={paymentAmount}
+                  cnyQuote={cnyQuote}
                   belowUsdtMinimum={belowUsdtMinimum}
                   quoteError={quoteError}
                   calculating={calculating}
@@ -328,7 +384,7 @@ export function Wallet(props: WalletProps) {
                   onRedeem={handleRedeem}
                   redeeming={redeeming}
                   topupLink={topupInfo?.topup_link}
-                  loading={topupLoading}
+                  loading={configLoading}
                   priceRatio={((status?.price as number) || 1) / unitsPerUSD}
                   usdExchangeRate={effectiveUsdExchangeRate}
                   onOpenBilling={() => setBillingDialogOpen(true)}
@@ -347,6 +403,8 @@ export function Wallet(props: WalletProps) {
 
               <SubscriptionPlansCard
                 topupInfo={topupInfo}
+                cnyPerUsd={cnyPerUsd}
+                configLoading={configLoading}
                 onAvailabilityChange={handleSubscriptionAvailabilityChange}
                 userQuota={user?.quota}
                 onPurchaseSuccess={fetchUser}
@@ -360,7 +418,7 @@ export function Wallet(props: WalletProps) {
               complianceConfirmed={
                 topupInfo?.payment_compliance_confirmed !== false
               }
-              loading={affiliateLoading}
+              loading={affiliateLoading || configLoading}
             />
           </div>
         </SectionPageLayout.Content>
@@ -378,24 +436,28 @@ export function Wallet(props: WalletProps) {
         calculating={calculating}
         processing={submitting}
         discountRate={topupInfo?.discount?.[topupAmount]}
+        cnyPerUsd={cnyQuote ? cnyPerUsd : undefined}
         usdExchangeRate={effectiveUsdExchangeRate}
       />
 
       <TransferDialog
-        open={transferDialogOpen}
+        open={transferDialogOpen && !configLoading}
         onOpenChange={setTransferDialogOpen}
         onConfirm={handleTransfer}
         availableQuota={user?.aff_quota ?? 0}
+        cnyPerUsd={cnyPerUsd}
         transferring={transferring}
       />
 
       <BillingHistoryDialog
         open={billingDialogOpen}
         onOpenChange={setBillingDialogOpen}
+        cnyPerUsd={cnyPerUsd}
+        configLoading={configLoading}
       />
 
       <CreemConfirmDialog
-        open={creemDialogOpen}
+        open={creemDialogOpen && !configLoading}
         onOpenChange={setCreemDialogOpen}
         onConfirm={handleCreemConfirm}
         product={selectedCreemProduct}

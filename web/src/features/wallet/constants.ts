@@ -39,6 +39,10 @@ export const PAYMENT_TYPES = {
 } as const
 
 export const BEPUSDT_MIN_CNY = 5
+
+// 新美元账户保留人民币历史额度单位，对应后端 operation_setting.QuotaPerCNY。
+export const QUOTA_PER_CNY = 500_000
+
 export const BEPUSDT_METHOD_NAMES = {
   'usdt.trc20': 'USDT (TRC20)',
   'usdt.erc20': 'USDT (ERC20)',

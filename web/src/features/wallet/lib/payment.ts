@@ -147,6 +147,15 @@ export function isWaffoPancakePayment(paymentType: string): boolean {
   return paymentType === PAYMENT_TYPES.WAFFO_PANCAKE
 }
 
+export function isCnyTopupMethod(method: PaymentMethod): boolean {
+  return (
+    !isStripePayment(method.type) &&
+    !isWaffoPayment(method.type) &&
+    !isWaffoPancakePayment(method.type) &&
+    method.type !== PAYMENT_TYPES.CREEM
+  )
+}
+
 export interface PaymentProcessors {
   regular: (
     topupAmount: number,
@@ -190,9 +199,12 @@ export function getDefaultPaymentType(
   // 预询与支付按钮使用相同门槛，避免显示其他渠道的最低充值错误。
   const minimum = getMinTopupAmount(topupInfo)
   const methods = getRechargeMethods(topupInfo)
-  const method = methods.find(
+  const eligible = methods.filter(
     (item) => amount >= Math.max(item.min_topup || 0, minimum)
   )
+  const method = topupInfo.cny_per_usd
+    ? (eligible.find(isCnyTopupMethod) ?? eligible[0])
+    : eligible[0]
   if (method) return method.type
   if (
     topupInfo.enable_waffo_topup &&

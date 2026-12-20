@@ -34,12 +34,16 @@ import {
   useSystemConfigStore,
 } from '@/stores/system-config-store'
 
+import { QUOTA_PER_CNY } from '../../constants'
+import { formatCnyCredit, formatCnyQuota } from '../../lib/format'
+
 interface TransferDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onConfirm: (amount: number) => Promise<boolean>
   availableQuota: number
   transferring: boolean
+  cnyPerUsd?: number
 }
 
 export function TransferDialog({
@@ -48,20 +52,26 @@ export function TransferDialog({
   onConfirm,
   availableQuota,
   transferring,
+  cnyPerUsd,
 }: TransferDialogProps) {
   const { t } = useTranslation()
   const currencyConfig = useSystemConfigStore((state) => state.config.currency)
-  const minimumQuota = Math.ceil(
+  const quotaPerUnit =
     currencyConfig.quotaPerUnit > 0
       ? currencyConfig.quotaPerUnit
       : DEFAULT_CURRENCY_CONFIG.quotaPerUnit
-  )
-  const minimumAmount = quotaUnitsToDollars(minimumQuota)
-  const maximumAmount = quotaUnitsToDollars(availableQuota)
+  const minimumQuota = cnyPerUsd ? QUOTA_PER_CNY : Math.ceil(quotaPerUnit)
+  const minimumAmount = cnyPerUsd ? 1 : quotaUnitsToDollars(minimumQuota)
+  const maximumAmount = cnyPerUsd
+    ? availableQuota / QUOTA_PER_CNY
+    : quotaUnitsToDollars(availableQuota)
   const [amount, setAmount] = useState(minimumAmount)
-  const transferQuota = parseQuotaFromDollars(amount)
+  const transferQuota = cnyPerUsd
+    ? Math.round(amount * QUOTA_PER_CNY)
+    : parseQuotaFromDollars(amount)
   const canTransfer =
     Number.isFinite(amount) &&
+    (!cnyPerUsd || (amount >= minimumAmount && amount <= maximumAmount)) &&
     transferQuota >= minimumQuota &&
     transferQuota <= availableQuota
 
@@ -117,7 +127,9 @@ export function TransferDialog({
             {t('Available Rewards')}
           </Label>
           <div className='text-2xl font-semibold'>
-            {formatQuota(availableQuota)}
+            {cnyPerUsd
+              ? formatCnyQuota(availableQuota, cnyPerUsd)
+              : formatQuota(availableQuota)}
           </div>
         </div>
 
@@ -126,7 +138,7 @@ export function TransferDialog({
             htmlFor='transfer-amount'
             className='text-muted-foreground text-xs font-medium tracking-wider uppercase'
           >
-            {t('Transfer Amount')}
+            {cnyPerUsd ? t('Transfer amount (CNY)') : t('Transfer Amount')}
           </Label>
           <Input
             id='transfer-amount'
@@ -135,12 +147,21 @@ export function TransferDialog({
             onChange={(e) => setAmount(Number(e.target.value))}
             min={minimumAmount}
             max={maximumAmount}
-            step={minimumAmount}
+            step={cnyPerUsd ? 'any' : minimumAmount}
             className='font-mono text-lg'
           />
           <p className='text-muted-foreground text-xs'>
-            {t('Minimum:')} {formatQuota(minimumQuota)}
+            {t('Minimum:')}{' '}
+            {cnyPerUsd
+              ? formatCnyQuota(minimumQuota, cnyPerUsd)
+              : formatQuota(minimumQuota)}
           </p>
+          {cnyPerUsd && canTransfer && (
+            <p aria-live='polite' className='text-sm'>
+              {t('Estimated credit')}{' '}
+              {formatCnyCredit(transferQuota / QUOTA_PER_CNY, cnyPerUsd)}
+            </p>
+          )}
         </div>
       </div>
     </Dialog>

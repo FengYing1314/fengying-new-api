@@ -134,13 +134,18 @@ func TestModelPricingConversionDatabaseMatrix(t *testing.T) {
 					continue
 				}
 				t.Run("frontend_contract/"+fixture.Name, func(t *testing.T) {
-					var response struct {
-						Success bool
-						Data    model.ModelPricingConversion
+					// 切换前后，同一旧倍率转换出的美元官价都应与前端契约一致。
+					t.Cleanup(func() { common.QuotaPerUnit = 500_000 })
+					for _, unit := range []float64{500_000, 3_354_350} {
+						common.QuotaPerUnit = unit
+						var response struct {
+							Success bool
+							Data    model.ModelPricingConversion
+						}
+						modelManagementRequest(t, PreviewModelPricingConversion, http.MethodPost, "/api/option/model_pricing/convert", fixture.Conversion, &response)
+						require.True(t, response.Success)
+						assert.Equal(t, fixture.Expression, response.Data.Expression)
 					}
-					modelManagementRequest(t, PreviewModelPricingConversion, http.MethodPost, "/api/option/model_pricing/convert", fixture.Conversion, &response)
-					require.True(t, response.Success)
-					assert.Equal(t, fixture.Expression, response.Data.Expression)
 				})
 			}
 			// The preview must resolve the draft, even when the running process

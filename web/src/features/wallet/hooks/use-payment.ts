@@ -91,7 +91,7 @@ export async function requestPaymentAmount(
     : { amount: 0, error: {} }
 }
 
-export function usePayment() {
+export function usePayment(cnyPerUsd?: number) {
   const [amount, setAmount] = useState<number>(0)
   const [cnyQuote, setCnyQuote] = useState(false)
   const [quoteError, setQuoteError] = useState<AmountResponse>()
@@ -131,6 +131,7 @@ export function usePayment() {
     async (topupAmount: number, paymentType: string, quotedMoney?: string) => {
       try {
         setProcessing(true)
+        const rate = cnyPerUsd ? { cny_per_usd: cnyPerUsd } : {}
 
         if (isBepusdtPayment(paymentType)) {
           if (
@@ -147,6 +148,7 @@ export function usePayment() {
             amount: topupAmount,
             payment_method: paymentType,
             quoted_money: quotedMoney,
+            ...rate,
           })
           if (order.message !== 'success' || order.success === false) {
             handleServerError(order, i18next.t('Payment request failed'))
@@ -178,6 +180,7 @@ export function usePayment() {
               amount,
               payment_method: paymentType,
               ...(quotedMoney ? { quoted_money: quotedMoney } : {}),
+              ...rate,
             })
 
         if (!isApiSuccess(response)) {
@@ -210,11 +213,12 @@ export function usePayment() {
         setProcessing(false)
       }
     },
-    []
+    [cnyPerUsd]
   )
 
   return {
     amount,
+    cnyQuote,
     belowUsdtMinimum: cnyQuote && amount > 0 && amount < BEPUSDT_MIN_CNY,
     quoteError: quoteError
       ? (getPaymentErrorTranslation(quoteError) ??

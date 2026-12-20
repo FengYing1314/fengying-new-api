@@ -18,9 +18,19 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { TFunction } from 'i18next'
 
+import { formatCnyCredit } from '@/features/wallet/lib/format'
+import { getCnyAccountRate } from '@/lib/currency'
 import dayjs from '@/lib/dayjs'
 
 import type { SubscriptionPlan } from '../types'
+
+// 管理端展示套餐原面额和美元等值，保留后台字段原值。
+export function formatPlanPrice(amount: number, quotaPerUnit: number) {
+  const rate = getCnyAccountRate(quotaPerUnit)
+  const price = Number(amount || 0)
+  if (!rate) return `$${price.toFixed(2)}`
+  return `¥${price.toFixed(2)} ≈ ${formatCnyCredit(price, rate)}`
+}
 
 export function formatDuration(
   plan: Partial<SubscriptionPlan>,

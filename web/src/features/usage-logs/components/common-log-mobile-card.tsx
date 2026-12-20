@@ -28,6 +28,7 @@ import { StatusBadge, type StatusVariant } from '@/components/status-badge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { getUserAvatarFallback, getUserAvatarStyle } from '@/lib/avatar'
+import { formatGroupRate } from '@/lib/currency'
 import dayjs from '@/lib/dayjs'
 import { formatLogQuota, formatTimestampToDate } from '@/lib/format'
 
@@ -283,7 +284,8 @@ export function CommonLogMobileCard<TData>(props: {
             Number.isFinite(groupRatio) &&
             props.cells.has('token_name') && (
               <div className='text-muted-foreground col-span-2 [overflow-wrap:anywhere]'>
-                {t('Group Ratio')}: {groupRatio}×
+                {t('Group Ratio')}:{' '}
+                {formatGroupRate(groupRatio, `${groupRatio}×`)}
               </div>
             )}
         </div>

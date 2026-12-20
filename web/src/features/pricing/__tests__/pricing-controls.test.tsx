@@ -304,6 +304,15 @@ describe('pricing controls', () => {
     ).toBeVisible()
   })
 
+  it('keeps both token units accessible when only the USD quote is shown', () => {
+    render(
+      <PricingToolbar {...toolbarProps()} onRechargePriceChange={undefined} />
+    )
+    expect(screen.queryByRole('button', { name: 'Recharge' })).toBeNull()
+    expect(screen.getByRole('button', { name: '/1K' })).toBeVisible()
+    expect(screen.getByRole('button', { name: '/1M' })).toBeVisible()
+  })
+
   it('changes the token unit and keeps the selected unit pressed when clicked again', async () => {
     const props = toolbarProps()
     const user = userEvent.setup()

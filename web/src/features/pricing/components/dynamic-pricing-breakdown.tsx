@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next'
 
 import { StaticDataTable } from '@/components/data-table'
 import { Badge } from '@/components/ui/badge'
+import { formatGroupRate } from '@/lib/currency'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
@@ -755,7 +756,11 @@ export function DynamicPricingBreakdown({
                         'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
                     )}
                   >
-                    {group.multiplier}x{isMatched && ` · ${t('Matched')}`}
+                    {formatGroupRate(
+                      Number(group.multiplier),
+                      `${group.multiplier}x`
+                    )}
+                    {isMatched && ` · ${t('Matched')}`}
                   </Badge>
                 </li>
               )

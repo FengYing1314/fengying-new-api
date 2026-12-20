@@ -78,12 +78,40 @@ For commercial licensing, please contact support@quantumnous.com
  * 4. **Billing displays**: Use formatBillingCurrencyFromUSD() to avoid token display
  * 5. **Effective exchange rate**: When quotaDisplayType is 'USD', use rate of 1 regardless of config
  */
+import { isFengyingSite } from '@/lib/fengying'
 import {
   useSystemConfigStore,
   DEFAULT_CURRENCY_CONFIG,
   type CurrencyConfig,
   type CurrencyDisplayType,
 } from '@/stores/system-config-store'
+
+// 充值配置暂不可用时，套餐与历史记录仍可从账本的整数单位识别面额。
+export function getCnyAccountRate(quotaPerUnit: number) {
+  return quotaPerUnit === 3_354_350 ? 6.7087 : undefined
+}
+
+function isFixedUSDAccount() {
+  return (
+    isFengyingSite() &&
+    getCnyAccountRate(
+      useSystemConfigStore.getState().config.currency.quotaPerUnit
+    ) !== undefined
+  )
+}
+
+// 站内比例一律先用原始小数计价，百分数只在展示时格式化。
+const groupPercent = new Intl.NumberFormat('en', {
+  style: 'percent',
+  maximumFractionDigits: 3,
+  useGrouping: false,
+})
+
+export function formatGroupRate(ratio: number, fallback = `${ratio}x`) {
+  if (!isFixedUSDAccount() || !Number.isFinite(ratio)) return fallback
+  if (ratio > 0 && ratio < 0.000005) return '<0.001%'
+  return groupPercent.format(ratio)
+}
 
 export interface CurrencyFormatOptions {
   /** Fraction digits to use when |value| >= 1 */
@@ -317,11 +345,21 @@ function formatCurrencyValue(
     )
   }
 
-  const digits = getFractionDigits(
-    value,
-    options.digitsLarge,
-    options.digitsSmall
-  )
+  // 低倍率下每千 token 的美元单价可能小于常规最小显示单位，避免抬高成固定底价。
+  const abs = Math.abs(value)
+  const precise =
+    isFixedUSDAccount() &&
+    meta.kind === 'currency' &&
+    meta.currencyCode === 'USD' &&
+    abs > 0 &&
+    abs < 0.01 &&
+    !options.compact
+  const digits = precise
+    ? Math.max(
+        options.digitsSmall,
+        Math.min(12, 4 - Math.floor(Math.log10(abs)))
+      )
+    : getFractionDigits(value, options.digitsLarge, options.digitsSmall)
   const adjustedValue = adjustForMinimum(value, digits, options.minimumNonZero)
 
   if (meta.kind === 'currency') {

@@ -126,10 +126,15 @@ func GetTopUpInfo(c *gin.Context) {
 		data["bepusdt_trade_types"] = networks
 		data["bepusdt_min_topup"] = max(5, operation_setting.MinTopUp)
 	}
+	if rate := operation_setting.CNYTopUpRate(); rate > 0 {
+		data["cny_per_usd"] = rate
+		data["min_topup"] = getMinTopup()
+	}
 	common.ApiSuccess(c, data)
 }
 
 type EpayRequest struct {
+	CNYPerUSD float64 `json:"cny_per_usd"`
 	// 旧客户端可以省略，钱包提交的确认金额必须与服务端重新计算的金额完全一致。
 	QuotedMoney   *string `json:"quoted_money"`
 	Amount        int64   `json:"amount"`
@@ -194,9 +199,11 @@ func verifyEpayCallback(c *gin.Context) *epay.VerifyRes {
 
 func getPayMoney(amount int64, group string) float64 {
 	dAmount := decimal.NewFromInt(amount)
-	// 充值金额以“展示类型”为准：
-	// - USD/CNY: 前端传 amount 为金额单位；TOKENS: 前端传 tokens，需要换成 USD 金额
-	if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens {
+	dPrice := decimal.NewFromFloat(operation_setting.Price)
+	if operation_setting.CNYTopUpRate() > 0 {
+		// 已按整元人民币输入。价格与汇率相等，无需再做一次先除后乘。
+		dPrice = decimal.NewFromInt(1)
+	} else if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens {
 		dQuotaPerUnit := decimal.NewFromFloat(common.QuotaPerUnit)
 		dAmount = dAmount.Div(dQuotaPerUnit)
 	}
@@ -207,7 +214,6 @@ func getPayMoney(amount int64, group string) float64 {
 	}
 
 	dTopupGroupRatio := decimal.NewFromFloat(topupGroupRatio)
-	dPrice := decimal.NewFromFloat(operation_setting.Price)
 	// apply optional preset discount by the original request amount (if configured), default 1.0
 	discount := 1.0
 	if ds, ok := operation_setting.GetPaymentSetting().AmountDiscount[int(amount)]; ok {
@@ -227,6 +233,9 @@ func getMinTopup() int64 {
 }
 
 func displayMinTopup(minTopup int) int64 {
+	if operation_setting.CNYTopUpRate() > 0 {
+		return int64(max(5, minTopup))
+	}
 	if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens {
 		dMinTopup := decimal.NewFromInt(int64(minTopup))
 		dQuotaPerUnit := decimal.NewFromFloat(common.QuotaPerUnit)
@@ -328,6 +337,19 @@ func rejectInvalidTopUpQuota(c *gin.Context, userId int, amount int64) bool {
 	return false
 }
 
+// 仅易支付和 BEpusdt 接收人民币整数，其他充值通道继续按原单位校验。
+func rejectOnlineTopUpQuota(c *gin.Context, userID int, amount int64) bool {
+	if operation_setting.CNYTopUpRate() == 0 {
+		return rejectInvalidTopUpQuota(c, userID, amount)
+	}
+	const maximum = common.MaxWalletQuota / operation_setting.QuotaPerCNY
+	if amount > maximum {
+		paymentError(c, common.NewMessage("Top-up amount cannot exceed {{max}}", map[string]any{"max": maximum}))
+		return true
+	}
+	return rejectInvalidCreditedQuota(c, userID, decimal.NewFromInt(amount).Mul(decimal.NewFromInt(operation_setting.QuotaPerCNY)))
+}
+
 // 两条充值通道使用同一套分组价、折扣、展示单位和额度上限。
 func prepareOnlineTopUp(c *gin.Context, provider string) (*model.TopUp, int64) {
 	if !requirePaymentCompliance(c) {
@@ -339,6 +361,12 @@ func prepareOnlineTopUp(c *gin.Context, provider string) (*model.TopUp, int64) {
 		paymentError(c, common.NewMessage("Invalid parameters"))
 		return nil, 0
 	}
+	// 即使新旧两份报价的实付数字相等，跨切换的页面也必须重新确认到账币种。
+	rate := operation_setting.CNYTopUpRate()
+	if req.CNYPerUSD != rate || !operation_setting.CNYTopUpReady() {
+		paymentError(c, common.NewMessage("Top-up settings changed. Refresh the page and confirm again."))
+		return nil, 0
+	}
 	minimum := getMinTopup()
 	if provider == model.PaymentProviderBEPusdt {
 		minimum = displayMinTopup(max(5, operation_setting.MinTopUp))
@@ -348,7 +376,7 @@ func prepareOnlineTopUp(c *gin.Context, provider string) (*model.TopUp, int64) {
 		return nil, 0
 	}
 	id := c.GetInt("id")
-	if rejectInvalidTopUpQuota(c, id, req.Amount) {
+	if rejectOnlineTopUpQuota(c, id, req.Amount) {
 		return nil, 0
 	}
 
@@ -358,20 +386,20 @@ func prepareOnlineTopUp(c *gin.Context, provider string) (*model.TopUp, int64) {
 		return nil, 0
 	}
 	payMoney := getPayMoney(req.Amount, group)
-	if payMoney < 0.01 || (provider == model.PaymentProviderBEPusdt && payMoney < 5) {
+	if payMoney < 0.01 || ((rate > 0 || provider == model.PaymentProviderBEPusdt) && payMoney < 5) {
 		paymentError(c, common.NewMessage("Payment amount is too low"))
 		return nil, 0
 	}
 
 	money := strconv.FormatFloat(payMoney, 'f', 2, 64)
-	if (req.QuotedMoney == nil && provider == model.PaymentProviderBEPusdt) ||
+	if (req.QuotedMoney == nil && (rate > 0 || provider == model.PaymentProviderBEPusdt)) ||
 		(req.QuotedMoney != nil && *req.QuotedMoney != money) {
 		paymentError(c, common.NewMessage("Payment request failed"))
 		return nil, 0
 	}
 
 	amount := req.Amount
-	if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens {
+	if rate == 0 && operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens {
 		dAmount := decimal.NewFromInt(amount)
 		dQuotaPerUnit := decimal.NewFromFloat(common.QuotaPerUnit)
 		amount = dAmount.Div(dQuotaPerUnit).IntPart()
@@ -498,6 +526,10 @@ func EpayNotify(c *gin.Context) {
 }
 
 func RequestAmount(c *gin.Context) {
+	if !operation_setting.CNYTopUpReady() {
+		paymentError(c, common.NewMessage("Top-up settings changed. Refresh the page and confirm again."))
+		return
+	}
 	var req AmountRequest
 	err := c.ShouldBindJSON(&req)
 	if err != nil {
@@ -510,7 +542,7 @@ func RequestAmount(c *gin.Context) {
 		return
 	}
 	id := c.GetInt("id")
-	if rejectInvalidTopUpQuota(c, id, req.Amount) {
+	if rejectOnlineTopUpQuota(c, id, req.Amount) {
 		return
 	}
 	group, err := model.GetUserGroup(id, true)
@@ -519,7 +551,7 @@ func RequestAmount(c *gin.Context) {
 		return
 	}
 	payMoney := getPayMoney(req.Amount, group)
-	if payMoney < 0.01 {
+	if payMoney < 0.01 || (operation_setting.CNYTopUpRate() > 0 && payMoney < 5) {
 		paymentError(c, common.NewMessage("Payment amount is too low"))
 		return
 	}

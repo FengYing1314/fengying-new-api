@@ -17,7 +17,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createInstance } from 'i18next'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
@@ -133,12 +140,22 @@ it('shows the discount rate instead of reversing a rounded price', () => {
 })
 
 async function renderWallet(
-  initialAmount = 5,
-  options: { pancake?: boolean; info?: Partial<TopupInfo>; plan?: boolean } = {}
+  initialAmount: number | null = 5,
+  options: {
+    pancake?: boolean
+    info?: Partial<TopupInfo>
+    plan?: boolean
+    price?: number
+    responses?: Record<string, unknown>
+  } = {}
 ) {
   const pancake = options.pancake ?? false
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } })
-  client.setQueryData(STATUS_QUERY_KEY, { price: 1 })
+  client.setQueryData(STATUS_QUERY_KEY, {
+    price: options.price ?? 1,
+    quota_per_unit:
+      useSystemConfigStore.getState().config.currency.quotaPerUnit,
+  })
   const info = {
     enable_online_topup: true,
     enable_stripe_topup: true,
@@ -161,6 +178,7 @@ async function renderWallet(
   }
   const responses: Record<string, unknown> = {
     '/api/user/topup/info': { ...info, ...options.info },
+    ...options.responses,
   }
   if (options.plan) {
     responses['/api/subscription/plans'] = [
@@ -168,7 +186,7 @@ async function renderWallet(
     ]
   }
   vi.spyOn(api, 'get').mockImplementation(async (url) => ({
-    data: { success: true, data: responses[url] },
+    data: { success: responses[url] !== null, data: await responses[url] },
   }))
   const post = vi.spyOn(api, 'post').mockResolvedValue({
     data: { message: 'success', data: '5.00' },
@@ -180,7 +198,9 @@ async function renderWallet(
       </I18nextProvider>
     </QueryClientProvider>
   )
-  await screen.findByDisplayValue(String(initialAmount))
+  if (initialAmount !== null) {
+    await screen.findByDisplayValue(String(initialAmount))
+  }
   return post
 }
 
@@ -320,6 +340,313 @@ const usdt = {
   bepusdt_trade_types: ['usdt.trc20'],
   bepusdt_min_topup: 5,
 }
+
+const cnyRate = { cny_per_usd: 6.7087 }
+
+function setUsdAccountCurrency() {
+  useSystemConfigStore.getState().setConfig({
+    currency: {
+      ...originalCurrency,
+      quotaDisplayType: 'USD',
+      quotaPerUnit: 3_354_350,
+    },
+  })
+}
+
+it('allows a ¥10 balance subscription with exactly 5,000,000 quota units', async () => {
+  setUsdAccountCurrency()
+  const post = await renderWallet(5, {
+    info: { ...cnyRate, ...usdt },
+    plan: true,
+    responses: { '/api/user/self': { quota: 5_000_000 } },
+  })
+  expect(screen.getByText('¥10.00')).toBeVisible()
+  expect(screen.getAllByText('≈ $1.4906')).toHaveLength(2)
+  fireEvent.click(screen.getByRole('button', { name: '立即订阅' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByText('¥10.00')).toBeVisible()
+  expect(dialog.getByText('≈ $1.4906')).toBeVisible()
+  const pay = dialog.getByRole('button', { name: '使用余额支付' })
+  expect(pay).toBeEnabled()
+  post.mockResolvedValueOnce({ data: { success: true } })
+  fireEvent.click(pay)
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(post).toHaveBeenLastCalledWith('/api/subscription/balance/pay', {
+    plan_id: 1,
+  })
+})
+
+it('rejects a balance one unit short and retains Alipay for the same CNY plan', async () => {
+  setUsdAccountCurrency()
+  const post = await renderWallet(5, {
+    info: cnyRate,
+    plan: true,
+    responses: { '/api/user/self': { quota: 4_999_999 } },
+  })
+  fireEvent.click(screen.getByRole('button', { name: '立即订阅' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByText(/¥9\.999998/)).toBeVisible()
+  expect(dialog.getByRole('button', { name: '使用余额支付' })).toBeDisabled()
+  await dialog.findByDisplayValue('Alipay')
+  post.mockResolvedValueOnce({ data: { message: 'error' } })
+  const pay = dialog.getByRole('button', { name: '支付' })
+  fireEvent.click(pay)
+  await waitFor(() => expect(pay).toBeEnabled())
+  expect(post).toHaveBeenLastCalledWith('/api/subscription/epay/pay', {
+    plan_id: 1,
+    payment_method: 'alipay',
+  })
+})
+
+it.each([
+  [1, 500_000],
+  [1.25, 625_000],
+])(
+  'transfers ¥%s in raw reward units and enforces the ¥1 minimum',
+  async (amount, quota) => {
+    setUsdAccountCurrency()
+    const post = await renderWallet(5, {
+      info: cnyRate,
+      responses: { '/api/user/self': { aff_quota: 625_000 } },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '转移到余额' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    const input = dialog.getByRole('spinbutton', { name: '转移金额（人民币）' })
+    const submit = dialog.getByRole('button', { name: '转移' })
+    expect(input).toHaveValue(1)
+    expect(input).toHaveAttribute('max', '1.25')
+    expect(dialog.getByText(/最低.*¥1 ≈ \$0\.1491/)).toBeVisible()
+    for (const value of ['0.99', '1.26']) {
+      fireEvent.change(input, { target: { value } })
+      expect(submit).toBeDisabled()
+    }
+    fireEvent.change(input, { target: { value: String(amount) } })
+    expect(submit).toBeEnabled()
+    post.mockResolvedValueOnce({ data: { success: true } })
+    fireEvent.click(submit)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(post).toHaveBeenLastCalledWith('/api/user/aff_transfer', { quota })
+  }
+)
+
+it('keeps USD subscription and transfer minimums without a CNY rate', async () => {
+  useSystemConfigStore.getState().setConfig({
+    currency: {
+      ...originalCurrency,
+      quotaDisplayType: 'USD',
+      quotaPerUnit: 500_000,
+    },
+  })
+  await renderWallet(5, {
+    plan: true,
+    responses: { '/api/user/self': { quota: 5_000_000, aff_quota: 499_999 } },
+  })
+  expect(screen.getByText('$10.00')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '转移到余额' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByRole('spinbutton', { name: '转移金额' })).toHaveValue(1)
+  expect(dialog.getByRole('button', { name: '转移' })).toBeDisabled()
+})
+
+it('keeps the USD credit based on whole CNY face value when the Alipay quote is discounted', async () => {
+  setUsdAccountCurrency()
+  const post = await renderWallet(5, {
+    info: {
+      ...cnyRate,
+      amount_options: [1, 5, 5.5, 10],
+      discount: { 10: 0.8 },
+    },
+    price: 6.7087,
+    responses: { '/api/user/self': { quota: 6_708_700 } },
+  })
+  expect(screen.getByText('$2')).toBeVisible()
+  const input = screen.getByRole('spinbutton', { name: '充值金额（人民币）' })
+  expect(input).toHaveAttribute('min', '5')
+  expect(screen.getByRole('button', { name: /¥5.*≈ \$0.7453/ })).toBeEnabled()
+  expect(screen.queryByRole('button', { name: /^¥1 / })).toBeNull()
+  expect(screen.queryByRole('button', { name: /¥5\.5/ })).toBeNull()
+  fireEvent.change(input, { target: { value: '7.5' } })
+  expect(input).toHaveValue(5)
+  post.mockResolvedValue({ data: { message: 'success', data: '8.00' } })
+  fireEvent.click(screen.getByRole('button', { name: /¥10.*≈ \$1.4906/ }))
+  expect(await screen.findByText('¥8')).toBeVisible()
+  expect(post).toHaveBeenLastCalledWith(
+    '/api/user/amount',
+    { amount: 10 },
+    expect.anything()
+  )
+  expect(screen.getByText('$1.4906')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Alipay' }))
+  const dialog = within(await screen.findByRole('alertdialog'))
+  expect(dialog.getByText('$1.4906')).toBeVisible()
+  expect(dialog.getByText('¥8')).toBeVisible()
+  post.mockResolvedValueOnce({ data: { message: 'error' } })
+  fireEvent.click(dialog.getByRole('button', { name: '确认付款' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(post).toHaveBeenLastCalledWith(
+    '/api/user/pay',
+    {
+      amount: 10,
+      payment_method: 'alipay',
+      quoted_money: '8.00',
+      ...cnyRate,
+    },
+    expect.anything()
+  )
+})
+
+it('waits for a stale status refresh before showing the balance or confirming a USDT quote', async () => {
+  setTokenCurrency()
+  let finish!: () => void
+  const status = new Promise((resolve) => {
+    finish = () =>
+      resolve({ quota_per_unit: 3_354_350, quota_display_type: 'USD' })
+  })
+  const post = await renderWallet(null, {
+    info: { ...usdt, ...cnyRate },
+    plan: true,
+    responses: {
+      '/api/status': status,
+      '/api/user/self': { quota: 5_000_000 },
+    },
+  })
+  await waitFor(() => expect(api.get).toHaveBeenCalledWith('/api/status'))
+  expect(screen.queryByRole('button', { name: /TRC20|立即订阅/ })).toBeNull()
+  expect(screen.queryByText('当前余额')).toBeNull()
+  expect(post).not.toHaveBeenCalled()
+  await act(async () => finish())
+  expect(await screen.findByText('$1.49')).toBeVisible()
+  expect(await screen.findByText('¥10.00')).toBeVisible()
+  expect(
+    vi.mocked(api.get).mock.calls.filter(([url]) => url === '/api/status')
+  ).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: /TRC20/ }))
+  const dialog = within(await screen.findByRole('alertdialog'))
+  expect(dialog.getByText('$0.7453')).toBeVisible()
+  expect(dialog.getByText('¥5')).toBeVisible()
+  post.mockResolvedValueOnce({ data: { message: 'error' } })
+  fireEvent.click(dialog.getByRole('button', { name: '确认付款' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(post).toHaveBeenLastCalledWith(
+    '/api/user/bepusdt/pay',
+    {
+      amount: 5,
+      payment_method: 'usdt.trc20',
+      quoted_money: '5.00',
+      ...cnyRate,
+    },
+    expect.anything()
+  )
+})
+
+it('blocks payment and offers a retry when the refreshed status still disagrees', async () => {
+  const post = await renderWallet(null, {
+    info: cnyRate,
+    responses: { '/api/status': { quota_per_unit: 500_000 } },
+  })
+  const retry = await screen.findByRole('button', { name: '重试' })
+  expect(screen.queryByRole('button', { name: /Alipay/ })).toBeNull()
+  expect(post).not.toHaveBeenCalled()
+  vi.mocked(api.get).mockResolvedValueOnce({
+    data: {
+      success: true,
+      data: {
+        enable_online_topup: true,
+        min_topup: 5,
+        pay_methods: [{ type: 'alipay', name: 'Alipay' }],
+      },
+    },
+  })
+  fireEvent.click(retry)
+  expect(await screen.findByRole('button', { name: 'Alipay' })).toBeEnabled()
+  expect(screen.getByRole('spinbutton', { name: '自定义金额' })).toHaveValue(5)
+})
+
+it('keeps Stripe in its original currency on a CNY top-up site', async () => {
+  setUsdAccountCurrency()
+  const post = await renderWallet(5, { info: cnyRate })
+  fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '10' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Stripe' }))
+  const dialog = within(await screen.findByRole('alertdialog'))
+  expect(dialog.getByText('$10')).toBeVisible()
+  post.mockResolvedValueOnce({ data: { message: 'error' } })
+  fireEvent.click(dialog.getByRole('button', { name: '确认付款' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(post).toHaveBeenLastCalledWith(
+    '/api/user/stripe/pay',
+    {
+      amount: 10,
+      payment_method: 'stripe',
+    },
+    expect.anything()
+  )
+})
+
+it.each([undefined, 0, -1, Infinity])(
+  'omits an unusable CNY rate (%s) from Epay orders',
+  async (rate) => {
+    const post = await renderWallet(5, { info: { cny_per_usd: rate } })
+    fireEvent.click(screen.getByRole('button', { name: 'Alipay' }))
+    const dialog = within(await screen.findByRole('alertdialog'))
+    expect(dialog.getByText('$5')).toBeVisible()
+    post.mockResolvedValueOnce({ data: { message: 'error' } })
+    fireEvent.click(dialog.getByRole('button', { name: '确认付款' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(post).toHaveBeenLastCalledWith(
+      '/api/user/pay',
+      {
+        amount: 5,
+        payment_method: 'alipay',
+        quoted_money: '5.00',
+      },
+      expect.anything()
+    )
+  }
+)
+
+it.each([true, false])(
+  'uses the confirmed account unit for subscription balance and history (top-up config failed: %s)',
+  async (failed) => {
+    setUsdAccountCurrency()
+    const items = ['epay', 'bepusdt', 'stripe', '', ''].map((provider, id) => ({
+      id,
+      trade_no: `order-${id}`,
+      payment_provider: provider,
+      payment_method: ['alipay', 'usdt.trc20', 'stripe', 'alipay', 'alipay'][
+        id
+      ],
+      amount: id === 4 ? 0 : 5,
+      money: 4.8,
+      status: id === 1 ? 'pending' : 'success',
+      create_time: 1700000000,
+    }))
+    await renderWallet(null, {
+      info: cnyRate,
+      plan: true,
+      responses: {
+        ...(failed ? { '/api/user/topup/info': null } : {}),
+        '/api/user/self': { quota: 5_000_000 },
+        '/api/user/topup/self?p=1&page_size=10': { items, total: items.length },
+      },
+    })
+    expect(await screen.findByText('¥10.00')).toBeVisible()
+    expect(screen.getByText('$1.49')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: '立即订阅' }))
+    const subscription = await screen.findByRole('dialog')
+    expect(
+      within(subscription).getByRole('button', { name: '使用余额支付' })
+    ).toBeEnabled()
+    fireEvent.keyDown(subscription, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: '订单历史' }))
+    const history = within(await screen.findByRole('dialog'))
+    await history.findByText('order-0')
+    expect(history.getAllByText('$0.7453')).toHaveLength(3)
+    expect(history.getAllByText('¥4.8')).toHaveLength(3)
+    expect(history.getByText('$5')).toBeVisible()
+    expect(history.getByText('$0')).toBeVisible()
+  }
+)
 
 it.each([
   {},

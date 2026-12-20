@@ -17,6 +17,7 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	hosttypes "github.com/QuantumNous/new-api/types"
 
 	"github.com/gin-gonic/gin"
@@ -1451,6 +1452,89 @@ func TestCalculateTextQuotaSummaryZeroTokensStillBillsToolSurcharge(t *testing.T
 	assert.Greater(t, summary.Quota, 0, "quota must not be zeroed out for a zero-token web search request")
 	expected := common.QuotaFromDecimal(summary.ToolCallSurchargeQuota)
 	assert.Equal(t, expected, summary.Quota)
+}
+
+func TestUSDLegacySettlement(t *testing.T) {
+	unit, price, rate := common.QuotaPerUnit, operation_setting.Price, operation_setting.USDExchangeRate
+	t.Cleanup(func() {
+		common.QuotaPerUnit, operation_setting.Price, operation_setting.USDExchangeRate = unit, price, rate
+	})
+	common.QuotaPerUnit, operation_setting.Price, operation_setting.USDExchangeRate = 3_354_350, 6.7087, 6.7087
+
+	t.Run("text, cache, image and independent USD charges", func(t *testing.T) {
+		operation_setting.SetToolPriceForTest("usd-test-tool", 10)
+		t.Cleanup(func() { operation_setting.DeleteToolPriceForTest("usd-test-tool") })
+		ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+		info := &relaycommon.RelayInfo{
+			OriginModelName: "gemini-2.5-flash",
+			PriceData: hosttypes.PriceData{
+				ModelRatio: 1, CompletionRatio: 4, CacheRatio: 0.25, ImageRatio: 1.5,
+				GroupRatioInfo: hosttypes.GroupRatioInfo{GroupRatio: 0.03},
+			},
+			ResponsesUsageInfo: &relaycommon.ResponsesUsageInfo{
+				BuiltInTools: map[string]*relaycommon.BuildInToolInfo{"usd-test-tool": {CallCount: 1}},
+			},
+		}
+		summary := calculateTextQuotaSummary(ctx, info, &dto.Usage{
+			PromptTokens: 400_000, CompletionTokens: 20_000,
+			PromptTokensDetails: dto.InputTokenDetails{CachedTokens: 100_000, ImageTokens: 100_000, AudioTokens: 100_000},
+		})
+		// 输入、缓存、图片和输出 $0.71，Gemini 音频 $0.10，工具 $0.01，均按 3% 结算。
+		assert.Equal(t, 82_517, summary.Quota)
+		assert.Equal(t, 1.0, summary.ModelRatio)
+		assert.Equal(t, 0.03, summary.GroupRatio)
+	})
+	t.Run("OpenRouter cost is in USD", func(t *testing.T) {
+		tokens := CalcOpenRouterCacheCreateTokens(dto.Usage{PromptTokens: 1_000, Cost: 0.0021}, hosttypes.PriceData{
+			ModelRatio: 1, CacheCreationRatio: 1.25,
+		})
+		assert.Equal(t, 200, tokens)
+	})
+	t.Run("audio and realtime", func(t *testing.T) {
+		info := QuotaInfo{
+			ModelName: "usd-audio", ModelRatio: 1, GroupRatio: 0.03,
+			InputDetails: TokenDetails{TextTokens: 20_000, AudioTokens: 80_000},
+		}
+		quota, clamp := calculateAudioQuota(info)
+		require.Nil(t, clamp)
+		assert.Equal(t, 20_126, quota)
+		info.UsePrice, info.ModelPrice = true, 0.04
+		quota, clamp = calculateAudioQuota(info)
+		require.Nil(t, clamp)
+		assert.Equal(t, 4_025, quota)
+	})
+	t.Run("async token refund", func(t *testing.T) {
+		truncate(t)
+		ratios, groups := ratio_setting.ModelRatio2JSONString(), ratio_setting.GroupRatio2JSONString()
+		t.Cleanup(func() {
+			require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(ratios))
+			require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(groups))
+		})
+		require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(`{"test-model":1}`))
+		require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(`{"default":0.03}`))
+		const reserved = 50_315
+		seedUser(t, 1, 100_000-reserved)
+		seedToken(t, 1, 1, "usd-test-token", 100_000-reserved)
+		seedChannel(t, 1)
+		seedChargedAccounting(t, 1, 1, 1, reserved, 1)
+		task := makeTask(1, 1, reserved, 1, BillingSourceWallet, 0)
+		task.PrivateData.BillingContext = &model.TaskBillingContext{ModelPrice: -1, ModelRatio: 1, GroupRatio: 0.03}
+		require.NoError(t, task.Insert())
+		require.True(t, RecalculateTaskQuotaByTokens(t.Context(), task, 100_000))
+		assert.Equal(t, 20_126, getTaskQuota(t, task.ID))
+		assert.Equal(t, 100_000-20_126, getUserQuota(t, 1))
+		assert.Equal(t, 100_000-20_126, getTokenRemainQuota(t, 1))
+		log := getLastLog(t)
+		require.NotNil(t, log)
+		assert.Equal(t, model.LogTypeRefund, log.Type)
+		assert.Equal(t, reserved-20_126, log.Quota)
+		assert.Contains(t, log.Content, "3%")
+		var other map[string]any
+		require.NoError(t, common.UnmarshalJsonStr(log.Other, &other))
+		assert.Equal(t, 1.0, other["model_ratio"])
+		assert.Equal(t, 0.03, other["group_ratio"])
+	})
+	assert.Equal(t, "0.865%", FormatGroupRatioForLog(0.058/6.7087))
 }
 
 func TestClaudeCacheOnlyUsageRemainsBillable(t *testing.T) {

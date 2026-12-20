@@ -68,7 +68,8 @@ import {
 import { pluginUsageSchema } from '@/features/pricing/lib/plugin-pricing'
 import { PolicyDecisionRecord } from '@/features/system-settings/request-policies/decision-record'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
-import { formatBillingCurrencyFromUSD } from '@/lib/currency'
+import { formatBillingCurrencyFromUSD, formatGroupRate } from '@/lib/currency'
+import { isFengyingSite } from '@/lib/fengying'
 import { formatLogQuota, formatTokens, formatUseTime } from '@/lib/format'
 import { translateServerText } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
@@ -248,7 +249,7 @@ function BillingBreakdown(props: {
   if (effectiveGR != null && Number.isFinite(effectiveGR)) {
     rows.push({
       label: isUserGR ? t('User Exclusive Ratio') : t('Group Ratio'),
-      value: `${formatRatio(effectiveGR)}x`,
+      value: formatGroupRate(effectiveGR, `${formatRatio(effectiveGR)}x`),
     })
   }
 
@@ -585,10 +586,11 @@ export function DetailsDialog(props: DetailsDialogProps) {
             label: t('Node Name'),
             value: adminInfo.node_name,
           },
-          adminInfo.version && {
-            label: t('System Version'),
-            value: adminInfo.version,
-          },
+          adminInfo.version &&
+            !isFengyingSite() && {
+              label: t('System Version'),
+              value: adminInfo.version,
+            },
         ].filter(Boolean) as Array<{ label: string; value: string }>)
       : []
   const showLegacyTopupWarning = isTopup && props.isAdmin && !adminInfo

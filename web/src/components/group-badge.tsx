@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { formatGroupRate } from '@/lib/currency'
 import { cn } from '@/lib/utils'
 
 import { StatusBadge, type StatusBadgeProps } from './status-badge'
@@ -49,7 +50,10 @@ export function GroupMultiplierBadge(props: {
       )}
     >
       {props.children}
-      <span>{props.label ?? `${props.ratio}x`}</span>
+      <span>
+        {props.label ??
+          (props.ratio == null ? null : formatGroupRate(props.ratio))}
+      </span>
     </Badge>
   )
 }

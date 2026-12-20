@@ -57,6 +57,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { toIntlLocale } from '@/i18n/languages'
+import { isFengyingSite } from '@/lib/fengying'
 import { formatTimestampRelative, formatTimestampToDate } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
 import { createServerError } from '@/lib/server-error-message'
@@ -332,10 +333,11 @@ type SystemInstancesTableProps = {
 
 function SystemInstancesList(props: SystemInstancesTableProps) {
   const { t, i18n } = useTranslation()
+  const showVersion = !isFengyingSite()
 
   return (
     <div className='overflow-x-auto rounded-md border'>
-      <Table className='min-w-[1340px]'>
+      <Table className={showVersion ? 'min-w-[1340px]' : 'min-w-[1240px]'}>
         <TableHeader>
           <TableRow className='bg-muted/40 hover:bg-muted/40'>
             <TableHead className='h-9 min-w-[240px] px-4 text-xs'>
@@ -355,9 +357,11 @@ function SystemInstancesList(props: SystemInstancesTableProps) {
             <TableHead className='h-9 w-[96px] text-xs'>
               {t('Storage')}
             </TableHead>
-            <TableHead className='h-9 w-[100px] text-xs'>
-              {t('Version')}
-            </TableHead>
+            {showVersion && (
+              <TableHead className='h-9 w-[100px] text-xs'>
+                {t('Version')}
+              </TableHead>
+            )}
             <TableHead className='h-9 w-[140px] text-xs'>
               {t('Runtime')}
             </TableHead>
@@ -522,11 +526,13 @@ function SystemInstancesList(props: SystemInstancesTableProps) {
                     }
                   />
                 </TableCell>
-                <TableCell className='py-2.5 align-middle'>
-                  <div className='truncate font-mono text-xs'>
-                    {instance.info?.runtime?.version || '-'}
-                  </div>
-                </TableCell>
+                {showVersion && (
+                  <TableCell className='py-2.5 align-middle'>
+                    <div className='truncate font-mono text-xs'>
+                      {instance.info?.runtime?.version || '-'}
+                    </div>
+                  </TableCell>
+                )}
                 <TableCell className='py-2.5 align-middle'>
                   <div className='truncate font-mono text-xs'>
                     {runtimeLabel(instance)}

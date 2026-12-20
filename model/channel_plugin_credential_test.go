@@ -269,7 +269,7 @@ func TestPricingProviderChannelUsesRelayRoutes(t *testing.T) {
 
 func TestPricingConversionOfProviderChannelModels(t *testing.T) {
 	truncateTables(t)
-	require.NoError(t, DB.AutoMigrate(&Option{}))
+	require.NoError(t, DB.AutoMigrate(&Option{}, &Model{}, &Vendor{}))
 	registerModelTestPlugin(t, dualPluginSource, "conversion-dual")
 	registerModelTestPlugin(t, taskOnlyPluginSource, "conversion-task")
 	dual, task := `{"task_plugin_key":"conversion-dual"}`, `{"task_plugin_key":"conversion-task"}`

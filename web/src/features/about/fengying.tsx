@@ -240,8 +240,11 @@ export function FengyingAbout(props: AboutProps) {
                 <h2 id='groups-title'>{t('Groups and pricing')}</h2>
                 <p>
                   {t(
-                    'The prices below are examples. Check the model catalog for current rates and supported models.'
-                  )}
+                    'Multiply the USD base price by the group percentage. Automatic routing bills the group used.'
+                  )}{' '}
+                  <Link to='/pricing' className='underline underline-offset-4'>
+                    {t('Model Square')}
+                  </Link>
                 </p>
                 <GuideContent {...props} />
               </section>

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Calcium-Ion/go-epay/epay"
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
@@ -239,4 +240,164 @@ func TestBEPusdtCheckoutAndSettlement(t *testing.T) {
 	require.Contains(t, manual.Body.String(), `"success":true`)
 	require.NoError(t, model.DB.First(&user, user.Id).Error)
 	assert.Equal(t, 7+10*500000, user.Quota)
+}
+
+// 使用同一组用户、订单和网关模拟切换。旧订单仍按提交时的人民币面额结算。
+func TestCNYTopUpSwitch(t *testing.T) {
+	setupEpayOrders(t)
+	t.Setenv("BEPUSDT_BASE_URL", "https://pay.fy-meow.com")
+	t.Setenv("BEPUSDT_API_TOKEN", "fixture-token")
+	t.Setenv("BEPUSDT_TRADE_TYPES", "usdt.trc20")
+	previousRate := operation_setting.USDExchangeRate
+	t.Cleanup(func() { operation_setting.USDExchangeRate = previousRate })
+	operation_setting.MinTopUp = 1
+	operation_setting.Price, operation_setting.USDExchangeRate = 1, 1
+	user := model.User{Username: "switch", Group: "default", Quota: 7}
+	require.NoError(t, model.DB.Create(&user).Error)
+	engine := gin.New()
+	engine.Use(func(c *gin.Context) { c.Set("id", user.Id) })
+	engine.POST("/info", GetTopUpInfo)
+	engine.POST("/amount", RequestAmount)
+	engine.POST("/alipay", RequestEpay)
+	engine.POST("/usdt.trc20", RequestBEPusdt)
+	engine.POST("/epay/notify", EpayNotify)
+	engine.POST("/bepusdt/notify", BEPusdtNotify)
+	post := func(path, body string) string {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		if path == "/epay/notify" {
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		} else {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		engine.ServeHTTP(w, req)
+		return w.Body.String()
+	}
+	var payments []string
+	gateway := map[string]map[string]any{}
+	transport := bepusdtClient.Transport
+	t.Cleanup(func() { bepusdtClient.Transport = transport })
+	bepusdtClient.Transport = bepusdtGateway(func(r *http.Request) (*http.Response, error) {
+		var fields map[string]any
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		require.NoError(t, common.Unmarshal(body, &fields))
+		var reply map[string]any
+		switch r.URL.Path {
+		case "/api/v1/order/create-transaction":
+			assert.Equal(t, float64(5), fields["amount"])
+			tradeID := fmt.Sprintf("Usdt%014d", len(gateway)+1)
+			reply = map[string]any{"order_id": fields["order_id"], "trade_id": tradeID, "status": 1, "fiat": "CNY", "trade_type": "usdt.trc20", "amount": "5", "token": "TestWallet", "actual_amount": "0.75", "payment_url": bepusdtOrigin + "/pay/checkout/" + tradeID}
+			gateway[tradeID] = reply
+			notify := map[string]any{"order_id": fields["order_id"], "trade_id": tradeID, "status": 2, "amount": 5.0, "actual_amount": "0.75", "token": "TestWallet", "block_transaction_id": "Tx" + tradeID}
+			notify["signature"] = bepusdtSignature(notify, "fixture-token")
+			raw, err := common.Marshal(notify)
+			require.NoError(t, err)
+			payments = append(payments, string(raw))
+		case "/api/v1/pay/info":
+			id := fields["trade_id"].(string)
+			reply = maps.Clone(gateway[id])
+			reply["money"], reply["status"], reply["trade_url"] = "5", 2, "https://tronscan.org/#/transaction/Tx"+id
+			delete(reply, "amount")
+		default:
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+		data, err := common.Marshal(gin.H{"data": reply, "status_code": 200})
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(data))}, err
+	})
+	create := func(method string, amount int, rateField string) {
+		response := post("/"+method, fmt.Sprintf(`{"amount":%d,"payment_method":%q,"quoted_money":"%d.00"%s}`, amount, method, amount, rateField))
+		var order struct {
+			Message string
+			Data    map[string]string
+		}
+		require.NoError(t, common.Unmarshal([]byte(response), &order))
+		require.Equal(t, "success", order.Message)
+		if method == "alipay" {
+			assert.Equal(t, fmt.Sprintf("%d.00", amount), order.Data["money"])
+			signed := fmt.Sprintf("money=%d&out_trade_no=%s&pid=epay_id&trade_status=TRADE_SUCCESS&type=alipay", amount, order.Data["out_trade_no"])
+			payments = append(payments, signed+"&sign_type=MD5&sign="+epay.MD5String(signed, "test-key"))
+		}
+	}
+	assert.NotContains(t, post("/info", ""), "cny_per_usd")
+	for _, amount := range []int{5, 10, 50} {
+		create("alipay", amount, "")
+	}
+	create("usdt.trc20", 5, "")
+	require.Len(t, payments, 4)
+	common.QuotaPerUnit = 3354350
+	for _, pair := range [][2]float64{{6.7087, 1}, {1, 6.7087}} {
+		operation_setting.Price, operation_setting.USDExchangeRate = pair[0], pair[1]
+		assert.Equal(t, 6.7087, operation_setting.LegacyQuotaFactor())
+		assert.Contains(t, post("/amount", `{"amount":5}`), `"message":"error"`)
+		assert.Contains(t, post("/alipay", `{"payment_method":"alipay","amount":5,"quoted_money":"5.00","cny_per_usd":6.7087}`), `"message":"error"`)
+	}
+	// 即使汇率配置不完整，也要按旧面额结算在途订单。
+	require.Equal(t, "success", post("/epay/notify", payments[0]))
+	require.NoError(t, model.DB.First(&user, user.Id).Error)
+	require.Equal(t, 7+2500000, user.Quota)
+	operation_setting.Price, operation_setting.USDExchangeRate = 6.7087, 6.7087
+	assert.Contains(t, post("/info", ""), `"cny_per_usd":6.7087`)
+	assert.Contains(t, post("/amount", `{"amount":5}`), `"data":"5.00"`)
+	assert.Contains(t, post("/amount", `{"amount":4}`), `"message":"error"`)
+	const rateField = `,"cny_per_usd":6.7087`
+	for _, method := range []string{"alipay", "usdt.trc20"} {
+		for _, bad := range []string{"", `,"cny_per_usd":1`} {
+			response := post("/"+method, fmt.Sprintf(`{"payment_method":%q,"amount":5,"quoted_money":"5.00"%s}`, method, bad))
+			assert.Contains(t, response, `"message":"error"`)
+		}
+		assert.Contains(t, post("/"+method, fmt.Sprintf(`{"payment_method":%q,"amount":5,"cny_per_usd":6.7087}`, method)), `"message":"error"`)
+		create(method, 5, rateField)
+	}
+	require.Len(t, payments, 6)
+	expected := 7
+	for i, notify := range payments {
+		path, ack := "/epay/notify", "success"
+		if strings.HasPrefix(notify, "{") {
+			path, ack = "/bepusdt/notify", "ok"
+		}
+		for range 2 {
+			require.Equal(t, ack, post(path, notify))
+		}
+		expected += []int{5, 10, 50, 5, 5, 5}[i] * 500000
+		require.NoError(t, model.DB.First(&user, user.Id).Error)
+		assert.Equal(t, expected, user.Quota)
+	}
+	assert.InDelta(t, 5/6.7087, 2500000/common.QuotaPerUnit, 1e-15)
+	require.NoError(t, model.DB.Model(&user).Update("quota", common.MaxWalletQuota-2500000).Error)
+	assert.Contains(t, post("/amount", `{"amount":5}`), `"data":"5.00"`)
+	assert.Contains(t, post("/amount", `{"amount":6}`), `"message":"error"`)
+	assert.Contains(t, post("/amount", `{"amount":9223372036854775807}`), `"message":"error"`)
+}
+
+func TestUSDAccountFaceAmounts(t *testing.T) {
+	setupEpayOrders(t)
+	previousRate := operation_setting.USDExchangeRate
+	t.Cleanup(func() { operation_setting.USDExchangeRate = previousRate })
+	common.QuotaPerUnit, operation_setting.Price, operation_setting.USDExchangeRate = 3354350, 6.7087, 6.7087
+	assert.Equal(t, 500000000000000, maxTokenQuota())
+	user := model.User{Username: "face", Group: "default", Quota: 5000007, AffQuota: 500000}
+	plan := model.SubscriptionPlan{Title: "Plan", Enabled: true, PriceAmount: 10, Currency: "USD", DurationUnit: model.SubscriptionDurationMonth, DurationValue: 1, TotalAmount: 5250000}
+	require.NoError(t, model.DB.Create(&user).Error)
+	require.NoError(t, model.DB.Create(&plan).Error)
+	engine := gin.New()
+	engine.POST("/pay", func(c *gin.Context) { c.Set("id", user.Id) }, SubscriptionRequestEpay)
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/pay", strings.NewReader(fmt.Sprintf(`{"payment_method":"alipay","plan_id":%d}`, plan.Id)))
+	req.Header.Set("Content-Type", "application/json")
+	engine.ServeHTTP(w, req)
+	var checkout struct{ Data map[string]string }
+	require.NoError(t, common.Unmarshal(w.Body.Bytes(), &checkout))
+	require.Equal(t, "10.00", checkout.Data["money"])
+	require.NoError(t, model.PurchaseSubscriptionWithBalance(user.Id, plan.Id))
+	require.NoError(t, model.DB.First(&user, user.Id).Error)
+	assert.Equal(t, 7, user.Quota)
+	var sub model.UserSubscription
+	require.NoError(t, model.DB.Where("user_id = ?", user.Id).First(&sub).Error)
+	assert.EqualValues(t, 5250000, sub.AmountTotal)
+	assert.Error(t, user.TransferAffQuotaToQuota(499999))
+	require.NoError(t, user.TransferAffQuotaToQuota(500000))
+	require.NoError(t, model.DB.First(&user, user.Id).Error)
+	assert.Equal(t, 500007, user.Quota)
+	assert.Zero(t, user.AffQuota)
 }

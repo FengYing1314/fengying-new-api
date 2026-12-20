@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/sidebar'
 import { useStatus } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
+import { isFengyingSite } from '@/lib/fengying'
 import { cn } from '@/lib/utils'
 
 type SystemBrandProps = {
@@ -94,7 +95,9 @@ export function SystemBrand(props: SystemBrandProps) {
           </div>
           <div className='grid flex-1 text-start text-sm leading-tight group-data-[collapsible=icon]:hidden'>
             <span className='truncate font-semibold'>{name}</span>
-            <span className='truncate text-xs'>{version}</span>
+            {!isFengyingSite() && (
+              <span className='truncate text-xs'>{version}</span>
+            )}
           </div>
         </SidebarMenuButton>
       </SidebarMenuItem>
