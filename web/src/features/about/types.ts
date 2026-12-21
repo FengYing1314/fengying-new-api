@@ -21,3 +21,12 @@ export type AboutResponse = {
   message: string
   data?: string
 }
+
+export const formats = {
+  'openai-response': 'OpenAI Responses',
+  openai: 'Chat Completions',
+  anthropic: 'Anthropic Messages',
+  'image-generation': 'Images',
+}
+
+export type Protocol = keyof typeof formats

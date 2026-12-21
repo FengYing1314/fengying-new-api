@@ -24,8 +24,8 @@ import { useTranslation } from 'react-i18next'
 import { PublicLayout } from '@/components/layout'
 import { RichContent } from '@/components/rich-content'
 import { Skeleton } from '@/components/ui/skeleton'
-import { isFengyingHost } from '@/features/home/fengying/opening'
 import { isHttpUrl, isLikelyHtml } from '@/lib/content-format'
+import { isFengyingSite } from '@/lib/fengying'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { getAboutContent } from './api'
@@ -124,7 +124,7 @@ export function About() {
   })
 
   const rawContent = data?.data?.trim() ?? ''
-  if (isFengyingHost(window.location.hostname)) {
+  if (isFengyingSite()) {
     return (
       <FengyingAbout
         content={rawContent}

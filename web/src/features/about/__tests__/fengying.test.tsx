@@ -409,3 +409,109 @@ it('only recommends MiMo as equal-priced while the catalog supports that claim',
   })
   await waitFor(() => expect(screen.queryByText(/For MiMo/)).toBeNull())
 })
+
+it('links onboarding steps and copies the exact selected model only for compatible formats', async () => {
+  const user = openAbout(sample)
+  const start = await screen.findByRole('region', { name: 'Quick start' })
+  for (const href of ['/wallet', '/keys', '#clients']) {
+    expect(start.querySelector(`a[href="${href}"]`)).toBeInTheDocument()
+  }
+  expect(start).toHaveTextContent('$0.30')
+  expect(start).toHaveTextContent(/official QQ group/)
+  act(() => {
+    client.setQueryData(['pricing'], {
+      success: true,
+      vendors: [],
+      auto_groups: ['GPT', 'Grok', 'DS'],
+      group_ratio: { GPT: 0.01, Grok: 0.03, DS: 0.16, 国模特价: 0.08 },
+      usable_group: { auto: '', GPT: '', Grok: '', DS: '', 国模特价: '' },
+      data: [
+        {
+          model_name: 'grok-4.7',
+          enable_groups: ['Grok'],
+          supported_endpoint_types: ['openai'],
+        },
+        {
+          model_name: 'deepseek-v4.1-flash-1214',
+          enable_groups: ['国模特价', 'DS'],
+          supported_endpoint_types: ['openai'],
+        },
+      ],
+    })
+  })
+  await user.click(await screen.findByRole('button', { name: 'Grok 4.7' }))
+  const finder = screen.getByRole('region', { name: 'Choose a group' })
+  expect(finder).toHaveTextContent('Grok 0.03')
+  expect(finder).not.toHaveTextContent('GPT')
+  await user.click(screen.getByRole('button', { name: 'DeepSeek' }))
+  expect(finder).toHaveTextContent('Lower rate')
+  expect(finder).toHaveTextContent('First in Auto')
+  await user.click(screen.getByRole('button', { name: 'Copy model name' }))
+  expect(await navigator.clipboard.readText()).toBe('deepseek-v4.1-flash-1214')
+  await user.click(screen.getByRole('link', { name: 'Chat Completions' }))
+  expect(screen.getByRole('tab', { name: /Chat Completions/ })).toHaveAttribute(
+    'aria-selected',
+    'true'
+  )
+  for (const [tab, model] of [
+    [/Chat Completions/, 'deepseek-v4.1-flash-1214'],
+    [/Anthropic Messages/, '<MODEL_ID>'],
+  ] as const) {
+    await user.click(screen.getByRole('tab', { name: tab }))
+    await user.click(
+      screen.getByRole('button', { name: /Example request body/ })
+    )
+    await user.click(screen.getByRole('button', { name: 'Copy request body' }))
+    expect(JSON.parse(await navigator.clipboard.readText()).model).toBe(model)
+  }
+  await user.click(
+    screen.getByRole('button', { name: 'Where can I check the final cost?' })
+  )
+  expect(
+    await screen.findByRole('link', { name: 'Common Logs' })
+  ).toHaveAttribute('href', '/usage-logs/common')
+})
+
+it('follows the live sign-in, group permissions and automatic order without sorting by price', async () => {
+  openAbout(sample)
+  const start = await screen.findByRole('region', { name: 'Quick start' })
+  act(() => {
+    client.setQueryData(STATUS_QUERY_KEY, {
+      self_use_mode_enabled: true,
+      github_oauth: true,
+      linuxdo_oauth: true,
+    })
+    client.setQueryData(['pricing'], {
+      success: true,
+      vendors: [],
+      auto_groups: ['Hidden', 'GPT', 'Luna'],
+      group_ratio: { Hidden: 0.05, GPT: 0.12, Luna: 0.09, GPT极速: 0.3 },
+      usable_group: { auto: '', GPT: '', Luna: '', GPT极速: '' },
+      data: [
+        {
+          model_name: 'gpt-6.3-astra',
+          enable_groups: ['Hidden', 'Luna', 'GPT', 'GPT极速'],
+          supported_endpoint_types: ['openai-response'],
+        },
+      ],
+    })
+  })
+  expect(await screen.findByText(/GitHub or Linux DO/)).toBeVisible()
+  expect(start.querySelector('a[href="/sign-up"]')).toBeNull()
+  const finder = screen.getByRole('region', { name: 'Choose a group' })
+  expect(finder).toHaveTextContent('GPT → Luna')
+  expect(finder).not.toHaveTextContent('Hidden')
+  expect(finder).toHaveTextContent('GPT极速')
+  expect(screen.getByRole('button', { name: 'Codex' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  act(() => {
+    client.setQueryData(['pricing'], (old: object) => ({
+      ...old,
+      auto_groups: [],
+    }))
+  })
+  expect(await screen.findByText(/No default match/)).toBeVisible()
+  expect(finder).not.toHaveTextContent('First in Auto')
+})

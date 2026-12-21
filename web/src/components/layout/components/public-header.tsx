@@ -24,13 +24,16 @@ import { Dialog } from '@/components/dialog'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { NotificationPopover } from '@/components/notification-popover'
 import { ProfileDropdown } from '@/components/profile-dropdown'
+import { SiteNotice } from '@/components/site-notice'
 import { ThemeSwitch } from '@/components/theme-switch'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SystemUpdateAction } from '@/features/system-update/system-update-action'
+import { useMediaQuery } from '@/hooks/use-media-query'
 import { useNotifications } from '@/hooks/use-notifications'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { useTopNavLinks } from '@/hooks/use-top-nav-links'
+import { isFengyingSite } from '@/lib/fengying'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -96,6 +99,19 @@ export function PublicHeader(props: PublicHeaderProps) {
   const notifications = useNotifications()
   const routerState = useRouterState()
   const pathname = routerState.location.pathname
+  const mobileBell = useMediaQuery('(width < 64rem)') && isFengyingSite()
+  const bell = showNotifications && (
+    <NotificationPopover
+      open={notifications.popoverOpen}
+      onOpenChange={notifications.setPopoverOpen}
+      unreadCount={notifications.unreadCount}
+      activeTab={notifications.activeTab}
+      onTabChange={notifications.setActiveTab}
+      notice={notifications.notice}
+      announcements={notifications.announcements}
+      loading={notifications.loading}
+    />
+  )
 
   const user = auth.user
   const isAuthenticated = !!user
@@ -203,6 +219,13 @@ export function PublicHeader(props: PublicHeaderProps) {
 
   return (
     <>
+      {showNotifications &&
+        !mobileOpen &&
+        !authPromptTarget &&
+        !notifications.popoverOpen &&
+        notifications.automaticNotice && (
+          <SiteNotice notice={notifications.automaticNotice} />
+        )}
       <header className='pointer-events-none fixed inset-x-0 top-0 z-50'>
         <div
           className={cn(
@@ -295,18 +318,7 @@ export function PublicHeader(props: PublicHeaderProps) {
 
               {showLanguageSwitcher && <LanguageSwitcher />}
               {showThemeSwitch && <ThemeSwitch />}
-              {showNotifications && (
-                <NotificationPopover
-                  open={notifications.popoverOpen}
-                  onOpenChange={notifications.setPopoverOpen}
-                  unreadCount={notifications.unreadCount}
-                  activeTab={notifications.activeTab}
-                  onTabChange={notifications.setActiveTab}
-                  notice={notifications.notice}
-                  announcements={notifications.announcements}
-                  loading={notifications.loading}
-                />
-              )}
+              {!mobileBell && bell}
 
               {showAuthButtons && (
                 <>
@@ -319,6 +331,7 @@ export function PublicHeader(props: PublicHeaderProps) {
             {/* Mobile: compact actions + hamburger */}
             <div className='flex shrink-0 items-center gap-2 lg:hidden'>
               {showThemeSwitch && <ThemeSwitch />}
+              {mobileBell && bell}
               {showAuthButtons && !loading && isAuthenticated && (
                 <ProfileDropdown />
               )}

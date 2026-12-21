@@ -21,11 +21,13 @@ import {
   ArrowUpRight,
   BookOpen,
   KeyRound,
+  Route,
+  ListOrdered,
   Layers3,
   Network,
   CircleHelp,
 } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { PublicLayout } from '@/components/layout'
@@ -47,8 +49,10 @@ import { hasSameMiMoRate, resolveModelProvider } from '@/lib/model-provider'
 import { useAuthStore } from '@/stores/auth-store'
 
 import leaf from './about.webp'
+import { GroupFinder, QuickStart } from './getting-started'
 import { Clients, Reference } from './protocols'
 import { PublishedGuide } from './published-guide'
+import type { Protocol } from './types'
 
 import '@/features/home/fengying/home.css'
 import './fengying.css'
@@ -107,7 +111,13 @@ function GuideContent(props: AboutProps) {
 
 function Questions({ sameRate }: { sameRate: boolean }) {
   const { t } = useTranslation()
-  const questions = [
+  const questions: [string, string, React.ReactNode?][] = [
+    [
+      t('How do I create my first key?'),
+      t(
+        'In API Keys, choose Create API Key and enter a name. Provider only filters the list. Leave it on All and keep auto without adding groups. Save changes, then use Copy API key. Never share it.'
+      ),
+    ],
     [
       t('Should the base URL include /v1?'),
       t(
@@ -141,20 +151,36 @@ function Questions({ sameRate }: { sameRate: boolean }) {
       ),
     ],
     [
+      t('Why was my request rejected?'),
+      t(
+        'Check the key and authentication header first, then the balance, key limit and model permissions. For a missing endpoint, check the path and request format.'
+      ),
+    ],
+    [
       t('Where can I check the final cost?'),
       t(
-        'Compare the current rates in the model catalog. Check your usage records for the actual charge.'
+        'Compare prices for the same model and group in the catalog. In Common Logs, find the request by time and model to check the actual group, usage and charge.'
       ),
+      <Link
+        key='common-logs'
+        className='underline'
+        to='/usage-logs/$section'
+        params={{ section: 'common' }}
+      >
+        {t('Common Logs')}
+      </Link>,
     ],
   ]
   return (
     <section id='faq' tabIndex={-1} aria-labelledby='faq-title'>
       <h2 id='faq-title'>{t('FAQ')}</h2>
       <Accordion>
-        {questions.map(([question, answer]) => (
+        {questions.map(([question, answer, link]) => (
           <AccordionItem key={question}>
             <AccordionTrigger>{question}</AccordionTrigger>
-            <AccordionContent>{answer}</AccordionContent>
+            <AccordionContent>
+              {answer} {link}
+            </AccordionContent>
           </AccordionItem>
         ))}
       </Accordion>
@@ -164,7 +190,10 @@ function Questions({ sameRate }: { sameRate: boolean }) {
 
 export function FengyingAbout(props: AboutProps) {
   const { t } = useTranslation()
-  const { models, error, autoGroups, groupRatio } = usePricingData()
+  const catalog = usePricingData()
+  const { models, error, autoGroups, groupRatio } = catalog
+  const [choice, setChoice] = useState<string | null>(null)
+  const [protocol, setProtocol] = useState<Protocol>('openai-response')
   const mimo = models.filter(
     (model) => resolveModelProvider(model.model_name)?.name === 'MiMo'
   )
@@ -180,20 +209,20 @@ export function FengyingAbout(props: AboutProps) {
       )
     )
   const signedIn = useAuthStore((state) => !!state.auth.user)
-  // 只有常见问答位于动态价表之后，需等待价表占位结束再定位。
+  // 目录与价表加载后，校正下方深链的位置。
   const waitForGuide = props.loading && window.location.hash === '#faq'
   useEffect(() => {
     const id = window.location.hash.slice(1)
     if (
       waitForGuide ||
-      !['clients', 'endpoints', 'groups', 'faq'].includes(id)
+      !['start', 'choose', 'clients', 'endpoints', 'groups', 'faq'].includes(id)
     ) {
       return
     }
     const section = document.querySelector<HTMLElement>(`#${id}`)
     section?.focus({ preventScroll: true })
     section?.scrollIntoView({ block: 'start' })
-  }, [waitForGuide])
+  }, [waitForGuide, catalog.isLoading])
   return (
     <div className='fy-home fy-doc' data-scrolled=''>
       <PublicLayout
@@ -241,6 +270,14 @@ export function FengyingAbout(props: AboutProps) {
           </section>
           <div className='fy-manual'>
             <nav aria-label={t('About')}>
+              <a href='#start'>
+                <ListOrdered />
+                {t('Quick start')}
+              </a>
+              <a href='#choose'>
+                <Route />
+                {t('Choose a group')}
+              </a>
               <a href='#clients'>
                 <BookOpen />
                 {t('Integration guide')}
@@ -259,7 +296,20 @@ export function FengyingAbout(props: AboutProps) {
               </a>
             </nav>
             <div>
-              <Clients models={models} error={error} />
+              <QuickStart signedIn={signedIn} />
+              <GroupFinder
+                catalog={catalog}
+                choice={choice}
+                onChoice={setChoice}
+                onProtocol={setProtocol}
+              />
+              <Clients
+                choice={choice}
+                models={models}
+                error={error}
+                protocol={protocol}
+                onProtocol={setProtocol}
+              />
               <Reference />
               <section id='groups' tabIndex={-1} aria-labelledby='groups-title'>
                 <h2 id='groups-title'>{t('Groups and pricing')}</h2>

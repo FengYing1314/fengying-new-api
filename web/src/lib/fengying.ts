@@ -26,6 +26,6 @@ export function isFengyingHost(host: string) {
 export function isFengyingSite(): boolean {
   if (typeof window === 'undefined') return false
   const host = window.location.hostname
-  // 备用入口共用计价和版本显示策略，首页与关于页仍只匹配原主站。
+  // 主备入口共用客户功能，角色首页与图片预载仍只匹配主站。
   return isFengyingHost(host) || host === 'api.fy-meow.com'
 }

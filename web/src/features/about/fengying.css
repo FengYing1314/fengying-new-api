@@ -167,6 +167,128 @@ For commercial licensing, please contact support@quantumnous.com
   color: #c7c9d9;
   text-wrap: pretty;
 }
+.fy-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.3em;
+  counter-reset: step;
+}
+.fy-steps li {
+  counter-increment: step;
+  border-top: 1px solid var(--line);
+  padding-top: 0.8em;
+}
+.fy-steps li::before {
+  content: counter(step, decimal-leading-zero);
+  display: block;
+  color: var(--accent);
+  font: 500 0.86em var(--mono);
+}
+.fy-steps a,
+.fy-finder a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  font-weight: 600;
+  line-height: 1.4;
+  min-height: 42px;
+}
+.fy-steps a + a {
+  margin-inline-start: 1em;
+}
+.fy-steps svg,
+.fy-finder svg {
+  color: var(--accent);
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+.fy-steps p,
+.fy-finder {
+  font-size: 0.94em;
+  line-height: 1.65;
+}
+.fy-finder {
+  margin-block: 1em;
+}
+.fy-presets,
+.fy-finder dd,
+.fy-model-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 0.9em;
+}
+.fy-presets {
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.fy-presets button {
+  min-height: 36px;
+  color: #cdccdc;
+  font-size: 0.97em;
+}
+.fy-finder button:hover,
+.fy-presets button[aria-pressed='true'] {
+  background: #ffc4941c;
+  color: var(--accent);
+}
+.fy-model-picker > div {
+  flex: 1 1 15em;
+}
+.fy-model-picker [data-slot='input-group'] {
+  height: 44px;
+  background: #ffffff09;
+}
+.fy-model-picker input {
+  font: 1em var(--mono);
+}
+.fy-model-picker > button {
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--line);
+}
+.fy-finder dl {
+  margin-top: 10px;
+}
+.fy-finder dl > div {
+  display: grid;
+  grid-template-columns: minmax(8em, 17%) minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.fy-finder dt,
+.fy-finder small {
+  color: var(--muted-foreground);
+}
+.fy-finder dt {
+  align-self: center;
+}
+.fy-finder dd a {
+  min-height: 34px;
+  font-weight: 500;
+}
+.fy-finder b,
+.fy-finder strong {
+  color: var(--accent);
+  font-weight: 550;
+}
+.fy-finder b {
+  font-family: var(--mono);
+}
+.fy-finder small {
+  font-size: 0.9em;
+}
+.fy-doc .fy-advice:not(:empty) {
+  padding-top: 12px;
+  color: var(--fg);
+}
+@media (max-width: 1110px) {
+  .fy-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .fy-manual iframe {
   width: 100%;
   height: 76svh;
@@ -583,16 +705,49 @@ For commercial licensing, please contact support@quantumnous.com
     width: 91%;
     font-size: 15px;
   }
+  .fy-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .fy-steps li {
+    position: relative;
+    padding: 0 0 0 2em;
+  }
+  .fy-steps li::before {
+    position: absolute;
+    top: 14px;
+    left: 0;
+  }
+  .fy-finder dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .fy-model-picker {
+    gap: 4px 8px;
+  }
+  .fy-model-picker > div {
+    flex-basis: calc(100% - 50px);
+  }
+  .fy-model-picker input {
+    font-size: 16px;
+  }
+  .fy-presets button {
+    min-height: 40px;
+  }
   .fy-manual nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0 8px;
-    justify-content: space-between;
     font-size: 14px;
   }
   .fy-manual nav svg {
     display: none;
   }
   .fy-manual nav a {
-    min-height: 48px;
+    min-height: 44px;
+    justify-content: center;
+    text-align: center;
+    overflow-wrap: anywhere;
   }
   .fy-section-title {
     gap: 5px;

@@ -17,10 +17,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
-import { useState, useMemo } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 
 import { useStatus } from '@/hooks/use-status'
 import { getNotice } from '@/lib/api'
+import { isFengyingSite } from '@/lib/fengying'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { useNotificationStore } from '@/stores/notification-store'
 
@@ -69,15 +70,21 @@ export function useNotifications() {
     'notice'
   )
 
-  // Fetch Notice from API
+  const branded = isFengyingSite()
   const {
     data: noticeResponse,
     isLoading: noticeLoading,
+    isSuccess,
+    isFetching,
     refetch: refetchNotice,
   } = useQuery({
     queryKey: ['notice'],
     queryFn: async () => requireServerSuccess(await getNotice()),
-    staleTime: 1000 * 60 * 5, // 5 minutes
+    staleTime: 1000 * 60 * 5,
+    ...(branded && {
+      retry: false,
+      meta: { errorToast: false, errorPage: false },
+    }),
   })
 
   // Fetch Announcements from status
@@ -100,9 +107,35 @@ export function useNotifications() {
   } = useNotificationStore()
 
   // Extract notice content
-  const noticeContent = noticeResponse?.success
-    ? (noticeResponse.data || '').trim()
-    : ''
+  const noticeContent =
+    noticeResponse?.success && typeof noticeResponse.data === 'string'
+      ? noticeResponse.data.trim()
+      : ''
+
+  // 铃铛可能早于请求打开。只在正文真正可见时标读，时间线单独计数。
+  const loading = noticeLoading || statusLoading
+  useEffect(() => {
+    if (
+      branded &&
+      popoverOpen &&
+      activeTab === 'notice' &&
+      !loading &&
+      isSuccess &&
+      noticeContent &&
+      noticeContent !== lastReadNotice
+    ) {
+      markNoticeRead(noticeContent)
+    }
+  }, [
+    branded,
+    popoverOpen,
+    activeTab,
+    loading,
+    isSuccess,
+    noticeContent,
+    lastReadNotice,
+    markNoticeRead,
+  ])
 
   // Calculate unread counts
   const unreadCounts = useMemo(() => {
@@ -136,8 +169,7 @@ export function useNotifications() {
   const handleOpenPopover = (tab?: 'notice' | 'announcements') => {
     const nextTab = tab || activeTab
 
-    // Mark currently visible content as read when opening the notification center
-    if (noticeContent) {
+    if (!branded && noticeContent) {
       markNoticeRead(noticeContent)
     }
     if (nextTab === 'announcements') {
@@ -169,8 +201,9 @@ export function useNotifications() {
   return {
     // Data
     notice: noticeContent,
+    automaticNotice: branded && isSuccess && !isFetching ? noticeContent : '',
     announcements,
-    loading: noticeLoading || statusLoading,
+    loading,
 
     // Unread counts
     unreadCount: unreadCounts.total,

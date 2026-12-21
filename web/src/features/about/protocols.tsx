@@ -37,17 +37,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { address } from '@/features/home/fengying/access'
 import type { usePricingData } from '@/features/pricing/hooks/use-pricing-data'
 
+import { formats, type Protocol } from './types'
+
 const origin = new URL(address).origin
-const model = '<MODEL_ID>'
+const placeholder = '<MODEL_ID>'
 const messages = [{ role: 'user', content: 'Hello!' }]
 const wire = 'wire_api = "responses"'
-const types = [
-  'openai-response',
-  'openai',
-  'anthropic',
-  'image-generation',
-] as const
-type Protocol = (typeof types)[number]
+const types = Object.keys(formats) as Protocol[]
 
 function Setting(props: {
   label: string
@@ -78,7 +74,7 @@ function Configuration(props: {
   type: Protocol
   path: string
   matched: boolean
-  body: object
+  body: { model: string }
   hint: string
 }) {
   const { t } = useTranslation()
@@ -137,9 +133,13 @@ function Configuration(props: {
               </pre>
             </div>
             <p>
-              {t(
-                'Replace <MODEL_ID> with the exact ID from the catalog. Set <API_KEY> in your client only.'
-              )}
+              {props.body.model === placeholder
+                ? t(
+                    'Replace <MODEL_ID> with the exact ID from the catalog. Set <API_KEY> in your client only.'
+                  )
+                : t(
+                    'The selected model ID is filled in. Set <API_KEY> in your client only.'
+                  )}
             </p>
           </AccordionContent>
         </AccordionItem>
@@ -151,15 +151,22 @@ function Configuration(props: {
 export function Clients({
   models,
   error,
-}: Pick<ReturnType<typeof usePricingData>, 'models' | 'error'>) {
+  choice,
+  protocol,
+  onProtocol,
+}: Pick<ReturnType<typeof usePricingData>, 'models' | 'error'> & {
+  choice: string | null
+  protocol: Protocol
+  onProtocol: (protocol: Protocol) => void
+}) {
   const { t } = useTranslation()
+  const selected = !error && models.find((item) => item.model_name === choice)
   const protocols = {
     'openai-response': {
       icon: Terminal,
       title: 'Codex',
-      format: 'OpenAI Responses',
       path: '/v1/responses',
-      body: { model, input: 'Hello!' },
+      body: { input: 'Hello!' },
       hint: t(
         'For Codex, set base_url to the address below and wire_api to responses.'
       ),
@@ -167,9 +174,8 @@ export function Clients({
     openai: {
       icon: MessagesSquare,
       title: t('General chat'),
-      format: 'Chat Completions',
       path: '/v1/chat/completions',
-      body: { model, messages },
+      body: { messages },
       hint: t(
         'For chat clients, send the conversation in messages. Include /v1 only once.'
       ),
@@ -177,9 +183,8 @@ export function Clients({
     anthropic: {
       icon: Braces,
       title: 'Claude',
-      format: 'Anthropic Messages',
       path: '/v1/messages',
-      body: { model, max_tokens: 256, messages },
+      body: { max_tokens: 256, messages },
       hint: t(
         'The Anthropic SDK adds /v1/messages to the site root. Set the output limit in max_tokens.'
       ),
@@ -187,9 +192,8 @@ export function Clients({
     'image-generation': {
       icon: Image,
       title: t('Generate images'),
-      format: 'Images',
       path: '/v1/images/generations',
-      body: { model, prompt: t('A crystal maple leaf under a starry sky') },
+      body: { prompt: t('A crystal maple leaf under a starry sky') },
       hint: t(
         'Describe the image in prompt. Check the model’s supported sizes and options.'
       ),
@@ -199,13 +203,11 @@ export function Clients({
     <section id='clients' tabIndex={-1} aria-labelledby='clients-title'>
       <div className='fy-section-title'>
         <h2 id='clients-title'>{t('Integration guide')}</h2>
-        <p>
-          {t(
-            'Get a key, choose a model ID, then enter the settings in your client.'
-          )}
-        </p>
       </div>
-      <Tabs defaultValue='openai-response'>
+      <Tabs
+        value={protocol}
+        onValueChange={(next) => onProtocol(next as Protocol)}
+      >
         <TabsList variant='line' aria-label={t('Request format')}>
           {types.map((type) => {
             const entry = protocols[type]
@@ -214,7 +216,7 @@ export function Clients({
                 <entry.icon aria-hidden='true' />
                 <span>
                   {entry.title}
-                  <small>{entry.format}</small>
+                  <small>{formats[type]}</small>
                 </span>
               </TabsTrigger>
             )
@@ -227,7 +229,14 @@ export function Clients({
               <Configuration
                 type={type}
                 path={entry.path}
-                body={entry.body}
+                body={{
+                  model:
+                    selected &&
+                    selected.supported_endpoint_types?.includes(type)
+                      ? selected.model_name
+                      : placeholder,
+                  ...entry.body,
+                }}
                 hint={entry.hint}
                 matched={
                   !error &&
